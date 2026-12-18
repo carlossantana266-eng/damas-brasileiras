@@ -7,7 +7,7 @@ const app = express();
 app.use(express.json());
 
 // Serve o jogo (public/index.html)
-app.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(path.join(__dirname
 
 const PORT = process.env.PORT || 3000;
 const MP_ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN || "";
