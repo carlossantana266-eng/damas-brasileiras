@@ -970,6 +970,88 @@
       text-align: center;
     }
 
+    .chat-box {
+      height: 195px;
+      overflow-y: auto;
+      background: rgba(12, 10, 9, 0.65);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      text-align: left;
+      margin-bottom: 8px;
+    }
+
+    .chat-msg {
+      background: rgba(41, 37, 36, 0.75);
+      border: 1px solid rgba(255,255,255,0.06);
+      border-radius: 10px;
+      padding: 6px 8px;
+      font-size: 12px;
+      line-height: 1.35;
+      word-break: break-word;
+    }
+
+    .chat-msg.mine {
+      background: rgba(234, 179, 8, 0.14);
+      border-color: rgba(234, 179, 8, 0.3);
+    }
+
+    .chat-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 10px;
+      color: var(--muted);
+      margin-bottom: 2px;
+    }
+
+    .chat-author {
+      font-weight: 800;
+      color: #fde68a;
+      cursor: pointer;
+    }
+
+    .chat-add-btn {
+      background: rgba(34, 197, 94, 0.18);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 6px;
+      cursor: pointer;
+    }
+
+    .friend-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(12, 10, 9, 0.55);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+
+    .status-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 5px;
+      background: #64748b;
+    }
+
+    .status-dot.on {
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
     @media (max-width: 480px) {
       .app { padding: 8px; gap: 8px; }
       .board-wrap { padding: 6px; border-radius: 14px; }
@@ -1002,6 +1084,7 @@
         </div>
         <button id="coinChip" class="coin-chip" type="button" title="Abrir Loja">🪙 <span id="coinVal">100</span></button>
         <button id="shopBtn" class="icon-btn" type="button" title="Loja de itens e moedas">🛒 Loja</button>
+        <button id="socialBtn" class="icon-btn" type="button" title="Chat Global e Amigos">💬 Chat</button>
         <button id="rankBtn" class="icon-btn" type="button" title="Ver Rank e histórico">🏆 Rank</button>
         <button id="rulesBtn" class="icon-btn" type="button" title="Regras oficiais">?</button>
         <button id="soundBtn" class="icon-btn" type="button" title="Ligar/desligar som">🔊</button>
@@ -1085,6 +1168,57 @@
           </div>
 
           <button class="secondary-btn" id="closeOnlineBtn" type="button">Voltar</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="socialOverlay">
+        <div class="modal" style="max-width: 390px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+            <h2 style="margin:0; font-size:20px;">💬 Social & Amigos</h2>
+            <span class="online-pill" style="margin:0;"><span class="online-dot"></span><span id="socialOnlineCount">0 online</span></span>
+          </div>
+
+          <div style="display:flex; gap:6px; align-items:center; margin:6px 0 8px;">
+            <input type="text" class="pix-field" id="myNameInput" maxlength="16" placeholder="Seu apelido" style="margin-top:0; flex:1;" />
+            <button type="button" class="pix-copy-btn" id="saveNameBtn" style="height:34px; background:#eab308; color:#1c1917;">Salvar</button>
+          </div>
+          <div style="font-size:11px; color:var(--muted); text-align:left; margin-bottom:8px;">
+            Sua tag para amigos: <strong style="color:#fef08a;" id="myTagText">---</strong>
+            <button type="button" id="copyMyTagBtn" class="chat-add-btn" style="margin-left:6px;">Copiar tag</button>
+          </div>
+
+          <div class="shop-tabs" style="grid-template-columns: 1fr 1fr; margin:6px 0 8px;">
+            <button type="button" class="shop-tab active" data-social-tab="chat">Chat Global</button>
+            <button type="button" class="shop-tab" data-social-tab="friends">Amigos (<span id="friendsCountLabel">0</span>)</button>
+          </div>
+
+          <div id="socialChatPanel">
+            <div class="chat-box" id="chatBox"></div>
+            <div class="pix-copy-row" style="margin-bottom:8px;">
+              <input type="text" class="pix-field" id="chatInput" maxlength="200" placeholder="Digite no chat global..." style="margin-top:0;" />
+              <button type="button" class="pix-copy-btn" id="sendChatBtn" style="background:#eab308; color:#1c1917;">Enviar</button>
+            </div>
+          </div>
+
+          <div id="socialFriendsPanel" class="hidden">
+            <div class="pix-copy-row" style="margin-bottom:8px;">
+              <input type="text" class="pix-field" id="addFriendInput" maxlength="24" placeholder="Ex.: MARIA#4821" style="margin-top:0; text-transform:uppercase;" />
+              <button type="button" class="pix-copy-btn" id="addFriendBtn">Add</button>
+            </div>
+            <div class="chat-box" id="friendsList" style="height:175px;"></div>
+          </div>
+
+          <button class="primary-btn" id="closeSocialBtn" type="button">Voltar ao Jogo</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="challengeOverlay">
+        <div class="modal" style="max-width: 330px;">
+          <div style="font-size:32px; margin-bottom:6px;">⚔️</div>
+          <h2 style="font-size:21px; margin-bottom:6px;">Desafio de Amigo!</h2>
+          <p id="challengeText" style="font-size:13px; margin-bottom:14px;">Um amigo te chamou para jogar.</p>
+          <button class="primary-btn" id="acceptChallengeBtn" type="button">Aceitar e Jogar</button>
+          <button class="secondary-btn" id="declineChallengeBtn" type="button">Agora não</button>
         </div>
       </div>
 
@@ -1283,6 +1417,28 @@
       const shareWhatsBtn = document.getElementById("shareWhatsBtn");
       const cancelOnlineWaitBtn = document.getElementById("cancelOnlineWaitBtn");
       const closeOnlineBtn = document.getElementById("closeOnlineBtn");
+      const socialBtn = document.getElementById("socialBtn");
+      const socialOverlay = document.getElementById("socialOverlay");
+      const socialOnlineCount = document.getElementById("socialOnlineCount");
+      const myNameInput = document.getElementById("myNameInput");
+      const saveNameBtn = document.getElementById("saveNameBtn");
+      const myTagText = document.getElementById("myTagText");
+      const copyMyTagBtn = document.getElementById("copyMyTagBtn");
+      const socialTabs = document.querySelectorAll("[data-social-tab]");
+      const socialChatPanel = document.getElementById("socialChatPanel");
+      const socialFriendsPanel = document.getElementById("socialFriendsPanel");
+      const friendsCountLabel = document.getElementById("friendsCountLabel");
+      const chatBox = document.getElementById("chatBox");
+      const chatInput = document.getElementById("chatInput");
+      const sendChatBtn = document.getElementById("sendChatBtn");
+      const addFriendInput = document.getElementById("addFriendInput");
+      const addFriendBtn = document.getElementById("addFriendBtn");
+      const friendsList = document.getElementById("friendsList");
+      const closeSocialBtn = document.getElementById("closeSocialBtn");
+      const challengeOverlay = document.getElementById("challengeOverlay");
+      const challengeText = document.getElementById("challengeText");
+      const acceptChallengeBtn = document.getElementById("acceptChallengeBtn");
+      const declineChallengeBtn = document.getElementById("declineChallengeBtn");
       const diffGroup = document.getElementById("diffGroup");
       const diffEasyBtn = document.getElementById("diffEasyBtn");
       const diffMedBtn = document.getElementById("diffMedBtn");
@@ -1944,6 +2100,169 @@
           }
         }
         return { from: bestSeq.from, to: { r: bestSeq.steps[0].r, c: bestSeq.steps[0].c } };
+      }
+
+      // === 2.9. PERFIL, CHAT GLOBAL E AMIGOS ===
+      const PROFILE_KEY = "damas_brasileiras_profile_v1";
+      let profile = {
+        name: "Jogador",
+        tag: "",
+        friends: [] // [{ tag, name }]
+      };
+      try {
+        const savedProf = JSON.parse(localStorage.getItem(PROFILE_KEY) || "null");
+        if (savedProf && savedProf.tag) {
+          profile = {
+            name: String(savedProf.name || "Jogador").slice(0, 16),
+            tag: String(savedProf.tag).toUpperCase(),
+            friends: Array.isArray(savedProf.friends) ? savedProf.friends : []
+          };
+        }
+      } catch (_) {}
+
+      if (!profile.tag) {
+        const num = Math.floor(1000 + Math.random() * 9000);
+        profile.tag = `JOGADOR#${num}`;
+      }
+
+      let onlineTags = new Set();
+      let pendingChallengeCode = null;
+
+      function saveProfile() {
+        try {
+          localStorage.setItem(PROFILE_KEY, JSON.stringify(profile));
+        } catch (_) {}
+      }
+
+      function syncProfileUI() {
+        myNameInput.value = profile.name;
+        myTagText.textContent = profile.tag;
+        friendsCountLabel.textContent = String(profile.friends.length);
+      }
+
+      function registerProfileOnSocket() {
+        if (socket && socket.connected) {
+          socket.emit("register_profile", { tag: profile.tag, name: profile.name });
+        }
+      }
+
+      function addFriend(tag, name) {
+        const cleanTag = String(tag || "").trim().toUpperCase();
+        if (!cleanTag || cleanTag === profile.tag) {
+          showToast("Digite uma tag válida de outro jogador.");
+          return;
+        }
+        if (profile.friends.some((f) => f.tag === cleanTag)) {
+          showToast("Esse jogador já está na sua lista!");
+          return;
+        }
+        const display = name || cleanTag.split("#")[0] || cleanTag;
+        profile.friends.push({ tag: cleanTag, name: display });
+        saveProfile();
+        syncProfileUI();
+        renderFriendsList();
+        showToast(`Amigo ${display} adicionado!`);
+      }
+
+      function appendChatMessage(msg) {
+        const div = document.createElement("div");
+        const isMine = msg.tag === profile.tag;
+        div.className = `chat-msg ${isMine ? "mine" : ""}`;
+
+        const meta = document.createElement("div");
+        meta.className = "chat-meta";
+
+        const authorSpan = document.createElement("span");
+        authorSpan.className = "chat-author";
+        authorSpan.textContent = `${msg.name} (${msg.tag})`;
+
+        const right = document.createElement("span");
+        right.textContent = msg.time || "";
+        meta.appendChild(authorSpan);
+
+        const rightWrap = document.createElement("span");
+        rightWrap.style.cssText = "display:inline-flex; align-items:center; gap:5px;";
+        if (!isMine && !profile.friends.some((f) => f.tag === msg.tag)) {
+          const addBtn = document.createElement("button");
+          addBtn.type = "button";
+          addBtn.className = "chat-add-btn";
+          addBtn.textContent = "+ Add";
+          addBtn.addEventListener("click", () => addFriend(msg.tag, msg.name));
+          rightWrap.appendChild(addBtn);
+        }
+        rightWrap.appendChild(right);
+        meta.appendChild(rightWrap);
+
+        const body = document.createElement("div");
+        body.textContent = msg.text;
+
+        div.appendChild(meta);
+        div.appendChild(body);
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+      }
+
+      function renderFriendsList() {
+        friendsList.innerHTML = "";
+        if (profile.friends.length === 0) {
+          const empty = document.createElement("div");
+          empty.style.cssText = "font-size:12px; color:var(--muted); text-align:center; padding:24px 8px;";
+          empty.textContent = "Nenhum amigo ainda. Adicione pela tag acima ou clicando em + Add no Chat Global!";
+          friendsList.appendChild(empty);
+          return;
+        }
+        for (const f of profile.friends) {
+          const isOnline = onlineTags.has(f.tag);
+          const row = document.createElement("div");
+          row.className = "friend-row";
+
+          const info = document.createElement("div");
+          const dot = document.createElement("span");
+          dot.className = `status-dot ${isOnline ? "on" : ""}`;
+          const nameEl = document.createElement("strong");
+          nameEl.textContent = f.name;
+          const tagEl = document.createElement("div");
+          tagEl.style.cssText = "font-size:10px; color:var(--muted);";
+          tagEl.textContent = `${f.tag} • ${isOnline ? "Online" : "Offline"}`;
+          info.appendChild(dot);
+          info.appendChild(nameEl);
+          info.appendChild(tagEl);
+
+          const actions = document.createElement("div");
+          actions.style.cssText = "display:flex; gap:4px;";
+          if (isOnline) {
+            const chalBtn = document.createElement("button");
+            chalBtn.type = "button";
+            chalBtn.className = "shop-action buy";
+            chalBtn.style.cssText = "padding:5px 8px; font-size:11px;";
+            chalBtn.textContent = "⚔️ Jogar";
+            chalBtn.addEventListener("click", () => {
+              const s = initSocket();
+              if (!s) return showToast("Abra pelo link do Render para desafiar.");
+              socialOverlay.classList.add("hidden");
+              s.emit("challenge_friend", { targetTag: f.tag });
+              showToast(`Convite enviado para ${f.name}!`);
+            });
+            actions.appendChild(chalBtn);
+          }
+          const rmBtn = document.createElement("button");
+          rmBtn.type = "button";
+          rmBtn.className = "icon-btn";
+          rmBtn.style.cssText = "width:28px; height:28px; font-size:12px; padding:0;";
+          rmBtn.textContent = "×";
+          rmBtn.title = "Remover amigo";
+          rmBtn.addEventListener("click", () => {
+            profile.friends = profile.friends.filter((item) => item.tag !== f.tag);
+            saveProfile();
+            syncProfileUI();
+            renderFriendsList();
+          });
+          actions.appendChild(rmBtn);
+
+          row.appendChild(info);
+          row.appendChild(actions);
+          friendsList.appendChild(row);
+        }
       }
 
       // === 3. ESTADO DO JOGO ===
@@ -2729,6 +3048,35 @@
         socket.on("connect", () => {
           onlineConnected = true;
           onlineCountText.textContent = "Conectado ao servidor";
+          registerProfileOnSocket();
+        });
+
+        socket.on("global_chat_history", (history) => {
+          chatBox.innerHTML = "";
+          if (Array.isArray(history) && history.length > 0) {
+            history.forEach(appendChatMessage);
+          } else {
+            const empty = document.createElement("div");
+            empty.style.cssText = "font-size:12px; color:var(--muted); text-align:center; padding:24px 8px;";
+            empty.textContent = "Seja o primeiro a mandar um oi no chat global!";
+            chatBox.appendChild(empty);
+          }
+        });
+
+        socket.on("global_chat_msg", (msg) => {
+          appendChatMessage(msg);
+        });
+
+        socket.on("online_tags_update", (tags) => {
+          onlineTags = new Set(Array.isArray(tags) ? tags : []);
+          renderFriendsList();
+        });
+
+        socket.on("friend_challenge", ({ code, fromName, fromTag }) => {
+          pendingChallengeCode = code;
+          challengeText.textContent = `${fromName} (${fromTag}) te desafiou para uma partida online!`;
+          challengeOverlay.classList.remove("hidden");
+          playSound("king");
         });
 
         socket.on("disconnect", () => {
@@ -2739,6 +3087,7 @@
         socket.on("online_stats", (stats) => {
           const n = stats?.onlineCount || 1;
           onlineCountText.textContent = `${n} online agora`;
+          socialOnlineCount.textContent = `${n} online`;
         });
 
         socket.on("room_created", ({ code, color }) => {
@@ -3039,6 +3388,80 @@
         render();
       });
 
+      socialBtn.addEventListener("click", () => {
+        syncProfileUI();
+        renderFriendsList();
+        socialOverlay.classList.remove("hidden");
+        initSocket();
+      });
+
+      closeSocialBtn.addEventListener("click", () => socialOverlay.classList.add("hidden"));
+
+      socialTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          const target = tab.dataset.socialTab;
+          socialTabs.forEach((t) => t.classList.toggle("active", t === tab));
+          socialChatPanel.classList.toggle("hidden", target !== "chat");
+          socialFriendsPanel.classList.toggle("hidden", target !== "friends");
+          if (target === "friends") renderFriendsList();
+        });
+      });
+
+      saveNameBtn.addEventListener("click", () => {
+        const cleanName = myNameInput.value.trim().slice(0, 16) || "Jogador";
+        const num = profile.tag.split("#")[1] || String(Math.floor(1000 + Math.random() * 9000));
+        const base = cleanName.normalize("NFD").replace(/[̀-ͯ]/g, "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12) || "JOGADOR";
+        profile.name = cleanName;
+        profile.tag = `${base}#${num}`;
+        saveProfile();
+        syncProfileUI();
+        registerProfileOnSocket();
+        showToast(`Perfil salvo: ${profile.tag}`);
+      });
+
+      copyMyTagBtn.addEventListener("click", () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(profile.tag).then(() => showToast("Tag copiada!")).catch(() => showToast(profile.tag));
+        } else {
+          showToast(profile.tag);
+        }
+      });
+
+      function sendGlobalChat() {
+        const text = chatInput.value.trim();
+        if (!text) return;
+        const s = initSocket();
+        if (!s) return showToast("Abra pelo link do Render para usar o chat.");
+        s.emit("global_chat_send", { text });
+        chatInput.value = "";
+      }
+
+      sendChatBtn.addEventListener("click", sendGlobalChat);
+      chatInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") sendGlobalChat();
+      });
+
+      addFriendBtn.addEventListener("click", () => {
+        addFriend(addFriendInput.value, "");
+        addFriendInput.value = "";
+      });
+
+      acceptChallengeBtn.addEventListener("click", () => {
+        challengeOverlay.classList.add("hidden");
+        if (pendingChallengeCode) {
+          const s = initSocket();
+          if (s) s.emit("join_room", { code: pendingChallengeCode });
+          pendingChallengeCode = null;
+        }
+      });
+
+      declineChallengeBtn.addEventListener("click", () => {
+        challengeOverlay.classList.add("hidden");
+        pendingChallengeCode = null;
+      });
+
+      syncProfileUI();
+      renderFriendsList();
       applyEquippedVisuals();
       renderRankUI();
       startNewGame();
