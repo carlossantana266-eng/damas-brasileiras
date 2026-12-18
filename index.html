@@ -1293,28 +1293,51 @@
       </div>
 
       <div class="overlay hidden" id="checkoutOverlay">
-        <div class="modal" style="max-width: 360px;">
-          <div class="pix-badge">❖ Pagamento via Pix</div>
+        <div class="modal" style="max-width: 365px;">
+          <div class="pix-badge">❖ Pix PagBank</div>
           <h2 id="checkoutPrice" style="font-size:22px; margin-bottom:2px;">R$ 0,00</h2>
-          <p id="checkoutDesc" style="margin-bottom:6px; font-size:13px;"></p>
+          <p id="checkoutDesc" style="margin-bottom:8px; font-size:13px;"></p>
 
-          <div class="pix-qr-box" id="pixQrBox" aria-label="QR Code Pix ilustrativo"></div>
+          <!-- Etapa 1: Dados do comprador exigidos pela API PagBank -->
+          <div id="pixFormStep">
+            <label class="pix-config-label">
+              Nome completo
+              <input type="text" class="pix-field" id="payerNameInput" placeholder="Ex.: Maria Silva" />
+            </label>
+            <label class="pix-config-label">
+              E-mail
+              <input type="email" class="pix-field" id="payerEmailInput" placeholder="Ex.: maria@email.com" />
+            </label>
+            <label class="pix-config-label">
+              CPF ou CNPJ (somente números)
+              <input type="text" class="pix-field" id="payerCpfInput" inputmode="numeric" maxlength="18" placeholder="Ex.: 12345678909" />
+            </label>
 
-          <div style="font-size:11px; color:var(--muted); text-align:left; margin-bottom:4px;">
-            Pix Copia e Cola <span id="pixReceiverInfo"></span>
+            <div id="pixErrorBox" class="hidden" style="margin-top:8px; padding:8px; border-radius:9px; font-size:12px; color:#fecdd3; background:rgba(244,63,94,0.18); border:1px solid rgba(244,63,94,0.35); text-align:left;"></div>
+
+            <button class="primary-btn" id="generatePixBtn" type="button" style="margin-top:12px;">Gerar QR Code Pix</button>
+            <button class="secondary-btn" id="cancelPurchaseBtn" type="button">Cancelar</button>
           </div>
-          <div class="pix-copy-row">
-            <input type="text" class="pix-input" id="pixPayloadInput" readonly aria-label="Código Pix Copia e Cola" />
-            <button type="button" class="pix-copy-btn" id="copyPixBtn">Copiar</button>
-          </div>
 
-          <div class="sim-note">
-            <strong>Modo protótipo:</strong> esta tela gera o código Pix localmente, mas não confirma pagamentos bancários automaticamente. Para receber de verdade, conecte um provedor Pix (ex.: Mercado Pago, Asaas ou Efí).
-          </div>
+          <!-- Etapa 2: QR Code real + Copia e Cola + Verificação automática -->
+          <div id="pixPayStep" class="hidden">
+            <div class="pix-qr-box" id="pixQrBox" aria-label="QR Code Pix"></div>
 
-          <button class="primary-btn" id="confirmPurchaseBtn" type="button">Já paguei (Simular confirmação)</button>
-          <button class="secondary-btn" id="openPixConfigFromCheckoutBtn" type="button">⚙ Configurar minha chave Pix</button>
-          <button class="secondary-btn" id="cancelPurchaseBtn" type="button">Cancelar</button>
+            <div style="font-size:11px; color:var(--muted); text-align:left; margin-bottom:4px;">
+              Pix Copia e Cola <span id="pixReceiverInfo"></span>
+            </div>
+            <div class="pix-copy-row">
+              <input type="text" class="pix-input" id="pixPayloadInput" readonly aria-label="Código Pix Copia e Cola" />
+              <button type="button" class="pix-copy-btn" id="copyPixBtn">Copiar</button>
+            </div>
+
+            <div class="sim-note" id="pixStatusNote">
+              Aguardando pagamento... assim que cair no PagBank, suas moedas são liberadas automaticamente.
+            </div>
+
+            <button class="primary-btn" id="checkPixNowBtn" type="button">Verificar pagamento agora</button>
+            <button class="secondary-btn" id="backToPixFormBtn" type="button">Voltar / Fechar</button>
+          </div>
         </div>
       </div>
 
@@ -1380,8 +1403,16 @@
       const pixReceiverInfo = document.getElementById("pixReceiverInfo");
       const pixPayloadInput = document.getElementById("pixPayloadInput");
       const copyPixBtn = document.getElementById("copyPixBtn");
-      const openPixConfigFromCheckoutBtn = document.getElementById("openPixConfigFromCheckoutBtn");
-      const confirmPurchaseBtn = document.getElementById("confirmPurchaseBtn");
+      const pixFormStep = document.getElementById("pixFormStep");
+      const pixPayStep = document.getElementById("pixPayStep");
+      const payerNameInput = document.getElementById("payerNameInput");
+      const payerEmailInput = document.getElementById("payerEmailInput");
+      const payerCpfInput = document.getElementById("payerCpfInput");
+      const pixErrorBox = document.getElementById("pixErrorBox");
+      const generatePixBtn = document.getElementById("generatePixBtn");
+      const pixStatusNote = document.getElementById("pixStatusNote");
+      const checkPixNowBtn = document.getElementById("checkPixNowBtn");
+      const backToPixFormBtn = document.getElementById("backToPixFormBtn");
       const cancelPurchaseBtn = document.getElementById("cancelPurchaseBtn");
 
       const pixConfigOverlay = document.getElementById("pixConfigOverlay");
@@ -1849,6 +1880,43 @@
 
       let activeShopTab = "boards";
       let pendingPack = null;
+      let activeOrderId = null;
+      let pixPollTimer = null;
+
+      function stopPixPolling() {
+        if (pixPollTimer) {
+          clearInterval(pixPollTimer);
+          pixPollTimer = null;
+        }
+      }
+
+      async function checkPixStatusOnce(manual = false) {
+        if (!activeOrderId) return;
+        try {
+          const res = await fetch(`/api/pix/status/${encodeURIComponent(activeOrderId)}`);
+          const data = await res.json();
+          if (!res.ok) {
+            if (manual) pixStatusNote.textContent = data.error || "Não foi possível consultar agora.";
+            return;
+          }
+          if (data.approved) {
+            stopPixPolling();
+            const coinsToAdd = Number(data.coins || pendingPack?.coins || 0);
+            storeData.coins += coinsToAdd;
+            saveStoreData();
+            renderShopList();
+            playSound("win");
+            showToast(`Pagamento confirmado! +${coinsToAdd} moedas!`);
+            activeOrderId = null;
+            pendingPack = null;
+            checkoutOverlay.classList.add("hidden");
+          } else if (manual) {
+            pixStatusNote.textContent = `Status atual: ${data.status || "WAITING"} — aguardando confirmação do banco.`;
+          }
+        } catch (_) {
+          if (manual) pixStatusNote.textContent = "Erro de conexão ao verificar pagamento.";
+        }
+      }
       let activeHint = null; // { from: {r,c}, to: {r,c} }
       let toastTimer = null;
 
@@ -2051,7 +2119,7 @@
           const note = document.createElement("div");
           note.className = "sim-note";
           note.style.margin = "4px 0 2px";
-          note.textContent = "Checkout Pix em modo protótipo: gera o código Copia e Cola localmente sem validação bancária.";
+          note.textContent = "Pagamento Pix processado via API PagBank. No ambiente sandbox, nenhum valor real é cobrado.";
           shopList.appendChild(note);
 
           for (const pack of COIN_PACKS) {
@@ -2072,7 +2140,14 @@
             btn.textContent = pack.priceLabel;
             btn.addEventListener("click", () => {
               pendingPack = pack;
-              populatePixCheckout(pack);
+              stopPixPolling();
+              activeOrderId = null;
+              checkoutPrice.textContent = pack.priceLabel;
+              checkoutDesc.textContent = `${pack.name} (+${pack.coins} moedas)`;
+              pixErrorBox.classList.add("hidden");
+              pixErrorBox.textContent = "";
+              pixFormStep.classList.remove("hidden");
+              pixPayStep.classList.add("hidden");
               checkoutOverlay.classList.remove("hidden");
             });
             row.appendChild(btn);
@@ -3326,11 +3401,71 @@
         }
       });
 
-      openPixConfigFromCheckoutBtn.addEventListener("click", () => {
-        pixKeyInput.value = pixConfig.key;
-        pixNameInput.value = pixConfig.name;
-        pixCityInput.value = pixConfig.city;
-        pixConfigOverlay.classList.remove("hidden");
+      generatePixBtn.addEventListener("click", async () => {
+        if (!pendingPack) return;
+        const payerName = payerNameInput.value.trim();
+        const payerEmail = payerEmailInput.value.trim();
+        const payerCpf = payerCpfInput.value.replace(/\D/g, "");
+
+        pixErrorBox.classList.add("hidden");
+        if (!payerName || !payerEmail.includes("@") || (payerCpf.length !== 11 && payerCpf.length !== 14)) {
+          pixErrorBox.textContent = "Preencha nome completo, e-mail válido e CPF (11 dígitos) ou CNPJ (14 dígitos).";
+          pixErrorBox.classList.remove("hidden");
+          return;
+        }
+
+        generatePixBtn.disabled = true;
+        generatePixBtn.textContent = "Gerando QR Code...";
+        try {
+          const res = await fetch("/api/pix/create", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              packId: pendingPack.id,
+              payerName,
+              payerEmail,
+              payerCpf
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            pixErrorBox.textContent = data.error || "Erro ao gerar Pix no PagBank. Confira suas credenciais no Render.";
+            pixErrorBox.classList.remove("hidden");
+            return;
+          }
+
+          activeOrderId = data.orderId;
+          pixPayloadInput.value = data.qrCode || "";
+          pixReceiverInfo.textContent = "• PagBank Pix";
+
+          if (data.qrPngUrl) {
+            pixQrBox.innerHTML = `<img src="${data.qrPngUrl}" alt="QR Code Pix PagBank" style="width:128px; height:128px; object-fit:contain;" />`;
+          } else {
+            pixQrBox.innerHTML = renderPixPreviewSvg(data.qrCode || pendingPack.id);
+          }
+
+          pixStatusNote.textContent = "Aguardando pagamento... verificando automaticamente a cada 4 segundos.";
+          pixFormStep.classList.add("hidden");
+          pixPayStep.classList.remove("hidden");
+
+          stopPixPolling();
+          pixPollTimer = setInterval(() => checkPixStatusOnce(false), 4000);
+        } catch (_) {
+          pixErrorBox.textContent = "Não foi possível conectar ao servidor Pix.";
+          pixErrorBox.classList.remove("hidden");
+        } finally {
+          generatePixBtn.disabled = false;
+          generatePixBtn.textContent = "Gerar QR Code Pix";
+        }
+      });
+
+      checkPixNowBtn.addEventListener("click", () => checkPixStatusOnce(true));
+
+      backToPixFormBtn.addEventListener("click", () => {
+        stopPixPolling();
+        activeOrderId = null;
+        pendingPack = null;
+        checkoutOverlay.classList.add("hidden");
       });
 
       savePixConfigBtn.addEventListener("click", () => {
@@ -3342,9 +3477,6 @@
         savePixConfig();
         pixConfigOverlay.classList.add("hidden");
         renderShopList();
-        if (pendingPack && !checkoutOverlay.classList.contains("hidden")) {
-          populatePixCheckout(pendingPack);
-        }
         showToast("Chave Pix salva neste navegador!");
       });
 
@@ -3352,18 +3484,9 @@
         pixConfigOverlay.classList.add("hidden");
       });
 
-      confirmPurchaseBtn.addEventListener("click", () => {
-        if (pendingPack) {
-          storeData.coins += pendingPack.coins;
-          saveStoreData();
-          renderShopList();
-          playSound("king");
-          showToast(`Pagamento simulado! +${pendingPack.coins} moedas.`);
-          pendingPack = null;
-        }
-        checkoutOverlay.classList.add("hidden");
-      });
       cancelPurchaseBtn.addEventListener("click", () => {
+        stopPixPolling();
+        activeOrderId = null;
         pendingPack = null;
         checkoutOverlay.classList.add("hidden");
       });
