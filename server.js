@@ -4,6 +4,7 @@ const http = require("http");
 const path = require("path");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
+const { Pool } = require("pg");
 
 const app = express();
 const server = http.createServer(app);
@@ -22,6 +23,83 @@ const PAGBANK_BASE_URL =
   PAGBANK_ENV === "production"
     ? "https://api.pagseguro.com"
     : "https://sandbox.api.pagseguro.com";
+
+// === BANCO DE DADOS (PostgreSQL com fallback em memória) ===
+const DATABASE_URL = process.env.DATABASE_URL || "";
+const pool = DATABASE_URL
+  ? new Pool({
+      connectionString: DATABASE_URL,
+      ssl: DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false }
+    })
+  : null;
+const memoryOrders = new Map();
+
+async function initDatabase() {
+  if (!pool) {
+    console.log("Aviso: DATABASE_URL não definida — usando armazenamento temporário em memória.");
+    return;
+  }
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS pix_orders (
+      order_id TEXT PRIMARY KEY,
+      pagbank_order_id TEXT,
+      pack_id TEXT NOT NULL,
+      coins INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'WAITING',
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+  `);
+  console.log("Banco PostgreSQL conectado e tabela pix_orders pronta.");
+}
+
+async function dbSaveOrder(order) {
+  if (!pool) {
+    memoryOrders.set(order.orderId, order);
+    return;
+  }
+  await pool.query(
+    `INSERT INTO pix_orders (order_id, pagbank_order_id, pack_id, coins, status)
+     VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (order_id) DO UPDATE
+     SET status = EXCLUDED.status, updated_at = NOW();`,
+    [order.orderId, order.pagbankOrderId || "", order.packId, order.coins, order.status]
+  );
+}
+
+async function dbGetOrder(orderId) {
+  if (!pool) {
+    return memoryOrders.get(orderId) || null;
+  }
+  const { rows } = await pool.query(
+    `SELECT order_id, pagbank_order_id, pack_id, coins, status FROM pix_orders WHERE order_id = $1`,
+    [orderId]
+  );
+  if (!rows.length) return null;
+  const r = rows[0];
+  return {
+    orderId: r.order_id,
+    pagbankOrderId: r.pagbank_order_id,
+    packId: r.pack_id,
+    coins: r.coins,
+    status: r.status
+  };
+}
+
+async function dbUpdateOrderStatus(orderId, status) {
+  if (!pool) {
+    const o = memoryOrders.get(orderId);
+    if (o) {
+      o.status = status;
+      memoryOrders.set(orderId, o);
+    }
+    return;
+  }
+  await pool.query(
+    `UPDATE pix_orders SET status = $2, updated_at = NOW() WHERE order_id = $1`,
+    [orderId, status]
+  );
+}
 
 // === 1. ESTADO ONLINE, CHAT GLOBAL E AMIGOS ===
 const rooms = new Map();
@@ -63,7 +141,8 @@ function cleanupSocketRoom(socketId) {
 app.get("/api/online/stats", (_req, res) => {
   res.json({
     onlineCount: io.engine.clientsCount,
-    activeRooms: rooms.size
+    activeRooms: rooms.size,
+    databaseConnected: Boolean(pool)
   });
 });
 
@@ -243,20 +322,12 @@ const PACKS = {
   pack_l: { coins: 1500, amountCents: 1990, title: "Baú do Mestre (+1500)" }
 };
 
-// Em produção real, troque o Map por um banco de dados (ex.: PostgreSQL/SQLite)
-const orders = new Map();
-
-// 2.1 Criar pedido com QR Code Pix no PagBank
 app.post("/api/pix/create", async (req, res) => {
   try {
     const { packId, payerName, payerEmail, payerCpf } = req.body || {};
     const pack = PACKS[packId];
-    if (!pack) {
-      return res.status(400).json({ error: "Pacote inválido." });
-    }
-    if (!PAGBANK_TOKEN) {
-      return res.status(500).json({ error: "Configure PAGBANK_TOKEN no Render." });
-    }
+    if (!pack) return res.status(400).json({ error: "Pacote inválido." });
+    if (!PAGBANK_TOKEN) return res.status(500).json({ error: "Configure PAGBANK_TOKEN no Render." });
 
     const cleanCpf = String(payerCpf || "").replace(/\D/g, "");
     if (cleanCpf.length !== 11 && cleanCpf.length !== 14) {
@@ -264,7 +335,7 @@ app.post("/api/pix/create", async (req, res) => {
     }
 
     const orderId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 min
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
 
     const payload = {
       reference_id: orderId,
@@ -273,28 +344,13 @@ app.post("/api/pix/create", async (req, res) => {
         email: String(payerEmail || "jogador@exemplo.com").trim(),
         tax_id: cleanCpf
       },
-      items: [
-        {
-          reference_id: packId,
-          name: pack.title,
-          quantity: 1,
-          unit_amount: pack.amountCents
-        }
-      ],
+      items: [{ reference_id: packId, name: pack.title, quantity: 1, unit_amount: pack.amountCents }],
       charges: [
         {
           reference_id: orderId,
           description: `Damas Brasileiras - ${pack.title}`,
-          amount: {
-            value: pack.amountCents,
-            currency: "BRL"
-          },
-          payment_method: {
-            type: "PIX",
-            pix: {
-              expiration_date: expiresAt
-            }
-          }
+          amount: { value: pack.amountCents, currency: "BRL" },
+          payment_method: { type: "PIX", pix: { expiration_date: expiresAt } }
         }
       ],
       notification_urls: PUBLIC_BASE_URL ? [`${PUBLIC_BASE_URL}/api/pix/webhook`] : undefined
@@ -325,7 +381,7 @@ app.post("/api/pix/create", async (req, res) => {
     const qrBase64Link = links.find((l) => l.rel === "QRCODE.BASE64")?.href || "";
     const qrCodeText = charge.qr_code?.text || "";
 
-    orders.set(orderId, {
+    await dbSaveOrder({
       orderId,
       pagbankOrderId: data.id || "",
       packId,
@@ -350,31 +406,31 @@ app.post("/api/pix/create", async (req, res) => {
   }
 });
 
-// 2.2 Consultar status de um pedido
-app.get("/api/pix/status/:orderId", (req, res) => {
-  const order = orders.get(req.params.orderId);
-  if (!order) return res.status(404).json({ error: "Pedido não encontrado." });
-  return res.json({
-    orderId: order.orderId,
-    status: order.status,
-    approved: order.status === "PAID",
-    coins: order.coins
-  });
+app.get("/api/pix/status/:orderId", async (req, res) => {
+  try {
+    const order = await dbGetOrder(req.params.orderId);
+    if (!order) return res.status(404).json({ error: "Pedido não encontrado." });
+    return res.json({
+      orderId: order.orderId,
+      status: order.status,
+      approved: order.status === "PAID",
+      coins: order.coins
+    });
+  } catch (err) {
+    console.error("Erro consultar status:", err);
+    return res.status(500).json({ error: "Erro ao consultar pedido." });
+  }
 });
 
-// 2.3 Webhook chamado automaticamente pelo PagBank quando o Pix é pago
 app.post("/api/pix/webhook", async (req, res) => {
   try {
     const body = req.body || {};
     const orderId = body.reference_id || body.charges?.[0]?.reference_id;
     const chargeStatus = body.charges?.[0]?.status;
 
-    if (orderId && orders.has(orderId) && chargeStatus) {
-      const order = orders.get(orderId);
-      order.status = chargeStatus;
-      orders.set(orderId, order);
+    if (orderId && chargeStatus) {
+      await dbUpdateOrderStatus(orderId, chargeStatus);
     } else if (body.id && PAGBANK_TOKEN) {
-      // Consulta ativa no PagBank para confirmar o status real do pedido
       const checkRes = await fetch(`${PAGBANK_BASE_URL}/orders/${body.id}`, {
         headers: {
           Authorization: `Bearer ${PAGBANK_TOKEN}`,
@@ -385,10 +441,8 @@ app.post("/api/pix/webhook", async (req, res) => {
         const remote = await checkRes.json();
         const ref = remote.reference_id;
         const st = remote.charges?.[0]?.status;
-        if (ref && orders.has(ref) && st) {
-          const order = orders.get(ref);
-          order.status = st;
-          orders.set(ref, order);
+        if (ref && st) {
+          await dbUpdateOrderStatus(ref, st);
         }
       }
     }
@@ -400,6 +454,10 @@ app.post("/api/pix/webhook", async (req, res) => {
   }
 });
 
-server.listen(PORT, () => {
-  console.log(`Damas Brasileiras Online + PagBank Pix (${PAGBANK_ENV}) na porta ${PORT}`);
-});
+initDatabase()
+  .catch((err) => console.error("Erro ao iniciar banco:", err))
+  .finally(() => {
+    server.listen(PORT, () => {
+      console.log(`Damas Brasileiras Online + PagBank (${PAGBANK_ENV}) na porta ${PORT}`);
+    });
+  });
