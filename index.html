@@ -1,0 +1,2684 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Damas Brasileiras — Edição Oficial</title>
+  <meta name="theme-color" content="#14110f" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23291d14'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23facc15' stroke='%23fef08a' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='26' fill='%23291d14'%3E♛%3C/text%3E%3C/svg%3E" />
+  <style>
+    :root {
+      --bg: #12100e;
+      --panel: rgba(28, 25, 23, 0.92);
+      --border: rgba(214, 189, 148, 0.22);
+      --text: #fafaf9;
+      --muted: #a8a29e;
+      --accent: #eab308;
+      --sq-light: #e7dcc8;
+      --sq-dark: #5c4033;
+      --sq-dark-alt: #52392d;
+      --highlight-move: rgba(34, 197, 94, 0.75);
+      --highlight-sel: #facc15;
+      --highlight-last: rgba(250, 204, 21, 0.26);
+      --highlight-req: #fb923c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      width: 100%;
+      min-height: 100%;
+      background: radial-gradient(circle at 50% 0%, #2c2119 0%, #14110f 65%, #0c0a09 100%);
+      color: var(--text);
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 660px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Cabeçalho */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #fef08a, #ca8a04);
+      box-shadow: 0 0 12px rgba(234, 179, 8, 0.6);
+    }
+
+    .brand h1 {
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .brand span {
+      font-size: 11px;
+      color: var(--muted);
+      display: block;
+      margin-top: 1px;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .seg {
+      display: inline-flex;
+      background: rgba(12, 10, 9, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 2px;
+    }
+
+    .seg button {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .seg button.active {
+      background: rgba(234, 179, 8, 0.2);
+      color: #fef08a;
+    }
+
+    .icon-btn {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(41, 37, 36, 0.85);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: background 0.15s ease, transform 0.1s ease;
+    }
+
+    .icon-btn:hover { background: rgba(68, 64, 60, 0.9); }
+    .icon-btn:active { transform: scale(0.96); }
+
+    /* Barra de status */
+    .status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      font-size: 13px;
+    }
+
+    .turn-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-weight: 700;
+    }
+
+    .turn-swatch {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.5);
+    }
+
+    .turn-swatch.white {
+      background: radial-gradient(circle at 35% 30%, #ffffff, #d6d3d1);
+    }
+
+    .turn-swatch.black {
+      background: radial-gradient(circle at 35% 30%, #57534e, #1c1917);
+      border-color: rgba(244, 63, 94, 0.65);
+    }
+
+    .scores {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 12px;
+    }
+
+    .scores strong {
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .hint-line {
+      text-align: center;
+      font-size: 12px;
+      color: #fcd34d;
+      min-height: 18px;
+    }
+
+    /* Tabuleiro */
+    .board-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 10px;
+      border-radius: 18px;
+      background: linear-gradient(145deg, #3b2a1e, #241911);
+      border: 2px solid rgba(214, 189, 148, 0.28);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+
+    .board {
+      width: 100%;
+      aspect-ratio: 1 / 1;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-template-rows: repeat(8, 1fr);
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid rgba(0, 0, 0, 0.55);
+      user-select: none;
+    }
+
+    .sq {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .coord-row,
+    .coord-col {
+      position: absolute;
+      font-size: 9px;
+      font-weight: 700;
+      opacity: 0.55;
+      pointer-events: none;
+      line-height: 1;
+    }
+
+    .coord-row { top: 3px; left: 4px; }
+    .coord-col { bottom: 3px; right: 4px; }
+
+    .sq.light .coord-row,
+    .sq.light .coord-col { color: #5c4033; }
+    .sq.dark .coord-row,
+    .sq.dark .coord-col { color: #f5e6d3; }
+
+    .sq.light {
+      background: var(--sq-light);
+    }
+
+    .sq.dark {
+      background: var(--sq-dark);
+      cursor: pointer;
+    }
+
+    .sq.dark.last-move::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--highlight-last);
+      pointer-events: none;
+    }
+
+    .sq.dark.selected {
+      box-shadow: inset 0 0 0 3px var(--highlight-sel);
+      background: #6d4c3b;
+    }
+
+    .sq.dark.legal::after {
+      content: "";
+      width: 30%;
+      height: 30%;
+      border-radius: 50%;
+      background: var(--highlight-move);
+      box-shadow: 0 0 10px rgba(34, 197, 94, 0.6);
+      pointer-events: none;
+    }
+
+    .sq.dark.legal.capture::after {
+      width: 40%;
+      height: 40%;
+      background: rgba(251, 146, 60, 0.9);
+      box-shadow: 0 0 12px rgba(251, 146, 60, 0.8);
+    }
+
+    .sq.dark.hint-from {
+      box-shadow: inset 0 0 0 3px #38bdf8;
+    }
+
+    .sq.dark.hint-to::after {
+      content: "";
+      width: 44%;
+      height: 44%;
+      border-radius: 50%;
+      border: 3px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.25);
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+      pointer-events: none;
+    }
+
+    /* Temas de Tabuleiro */
+    .board-wrap.theme-emerald {
+      background: linear-gradient(145deg, #14532d, #052e16);
+      border-color: rgba(134, 239, 172, 0.35);
+    }
+    .board-wrap.theme-emerald .sq.light { background: #ecfdf5; }
+    .board-wrap.theme-emerald .sq.dark { background: #166534; }
+    .board-wrap.theme-emerald .sq.dark.selected { background: #15803d; }
+
+    .board-wrap.theme-marble {
+      background: linear-gradient(145deg, #1e293b, #0f172a);
+      border-color: rgba(148, 163, 184, 0.35);
+    }
+    .board-wrap.theme-marble .sq.light { background: #e2e8f0; }
+    .board-wrap.theme-marble .sq.dark { background: #334155; }
+    .board-wrap.theme-marble .sq.dark.selected { background: #475569; }
+
+    .board-wrap.theme-gold {
+      background: linear-gradient(145deg, #713f12, #291705);
+      border-color: rgba(250, 204, 21, 0.5);
+    }
+    .board-wrap.theme-gold .sq.light { background: #fef3c7; }
+    .board-wrap.theme-gold .sq.dark { background: #451a03; }
+    .board-wrap.theme-gold .sq.dark.selected { background: #78350f; }
+
+    /* Skins de Peças */
+    .board.skin-gem .piece.white {
+      background: radial-gradient(circle at 32% 28%, #bae6fd 0%, #38bdf8 45%, #0284c7 85%, #075985 100%);
+      border-color: #7dd3fc;
+      box-shadow: 0 4px 0 #0c4a6e, 0 7px 14px rgba(0, 0, 0, 0.45);
+    }
+    .board.skin-gem .piece.black {
+      background: radial-gradient(circle at 32% 28%, #fecdd3 0%, #f43f5e 45%, #be123c 85%, #881337 100%);
+      border-color: #fda4af;
+      box-shadow: 0 4px 0 #4c0519, 0 7px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .board.skin-royal .piece.white {
+      background: radial-gradient(circle at 32% 28%, #fef9c3 0%, #facc15 45%, #ca8a04 85%, #854d0e 100%);
+      border-color: #fef08a;
+      box-shadow: 0 4px 0 #713f12, 0 7px 14px rgba(0, 0, 0, 0.5);
+    }
+    .board.skin-royal .piece.black {
+      background: radial-gradient(circle at 32% 28%, #404040 0%, #171717 55%, #09090b 100%);
+      border-color: #eab308;
+      box-shadow: 0 4px 0 #000000, 0 7px 14px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Peças */
+    .piece {
+      width: 78%;
+      height: 78%;
+      border-radius: 50%;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      pointer-events: none;
+    }
+
+    .piece.white {
+      background: radial-gradient(circle at 32% 28%, #ffffff 0%, #f5f5f4 45%, #d6d3d1 85%, #a8a29e 100%);
+      border: 2px solid #e7e5e4;
+      box-shadow: 0 4px 0 #78716c, 0 7px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .piece.black {
+      background: radial-gradient(circle at 32% 28%, #57534e 0%, #292524 48%, #1c1917 85%, #0c0a09 100%);
+      border: 2px solid #57534e;
+      box-shadow: 0 4px 0 #090807, 0 7px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .piece.white::before,
+    .piece.black::before {
+      content: "";
+      position: absolute;
+      inset: 14%;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.25);
+    }
+
+    .piece.white::before {
+      border-color: rgba(120, 113, 108, 0.28);
+    }
+
+    .piece.selectable {
+      transform: translateY(-2px);
+    }
+
+    .piece.must-capture {
+      box-shadow: 0 0 0 3px var(--highlight-req), 0 4px 0 #78716c, 0 7px 14px rgba(0, 0, 0, 0.45);
+    }
+
+    .piece.black.must-capture {
+      box-shadow: 0 0 0 3px var(--highlight-req), 0 4px 0 #090807, 0 7px 14px rgba(0, 0, 0, 0.55);
+    }
+
+    .piece.king .crown {
+      font-size: clamp(14px, 4.2vw, 24px);
+      line-height: 1;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.5));
+      z-index: 2;
+    }
+
+    /* Overlay de fim de jogo */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      border-radius: 16px;
+      background: rgba(12, 10, 9, 0.78);
+      backdrop-filter: blur(5px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 10;
+    }
+
+    .overlay.hidden { display: none; }
+
+    .modal {
+      width: 100%;
+      max-width: 320px;
+      padding: 24px 20px;
+      border-radius: 18px;
+      background: #1c1917;
+      border: 1px solid rgba(234, 179, 8, 0.35);
+      text-align: center;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal h2 {
+      font-size: 24px;
+      font-weight: 800;
+      margin-bottom: 6px;
+      color: #fef08a;
+    }
+
+    .modal p {
+      font-size: 14px;
+      color: var(--muted);
+      margin-bottom: 18px;
+      line-height: 1.45;
+    }
+
+    .primary-btn {
+      width: 100%;
+      padding: 12px 16px;
+      border: none;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #facc15, #ca8a04);
+      color: #1c1917;
+      font-size: 15px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .primary-btn:hover { filter: brightness(1.06); }
+
+    .secondary-btn {
+      width: 100%;
+      margin-top: 8px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(41, 37, 36, 0.85);
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .secondary-btn:hover { background: rgba(68, 64, 60, 0.9); }
+
+    .danger-link {
+      background: transparent;
+      border: none;
+      color: #fda4af;
+      font-size: 12px;
+      margin-top: 10px;
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    /* Faixa de Rank */
+    .rank-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+
+    .rank-strip:hover { border-color: rgba(234, 179, 8, 0.45); }
+
+    .rank-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .rank-tier-tag {
+      font-size: 12px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-weight: 800;
+      border: 1px solid rgba(255,255,255,0.18);
+    }
+
+    .rank-prog-wrap {
+      flex: 1;
+      min-width: 80px;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .rank-prog-bar {
+      width: 100%;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+
+    .rank-prog-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #facc15, #f59e0b);
+      transition: width 0.3s ease;
+    }
+
+    .rank-prog-label {
+      font-size: 10px;
+      color: var(--muted);
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rank-delta {
+      display: inline-block;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 14px;
+    }
+
+    .rank-delta.up {
+      background: rgba(34, 197, 94, 0.16);
+      color: #86efac;
+      border: 1px solid rgba(34, 197, 94, 0.35);
+    }
+
+    .rank-delta.down {
+      background: rgba(244, 63, 94, 0.16);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.35);
+    }
+
+    .rank-delta.neutral {
+      background: rgba(148, 163, 184, 0.15);
+      color: #cbd5e1;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+
+    .rank-stats-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      margin: 12px 0;
+    }
+
+    .rank-stat-box {
+      background: rgba(12, 10, 9, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .rank-stat-box strong {
+      display: block;
+      font-size: 16px;
+      color: var(--text);
+      margin-top: 2px;
+    }
+
+    .history-list {
+      text-align: left;
+      max-height: 150px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: 10px 0 12px;
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+      padding: 6px 10px;
+      border-radius: 8px;
+      background: rgba(12, 10, 9, 0.5);
+      border: 1px solid rgba(255,255,255,0.06);
+    }
+
+    /* Loja e Moedas */
+    .coin-chip {
+      height: 34px;
+      padding: 0 10px;
+      border-radius: 10px;
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      background: rgba(234, 179, 8, 0.14);
+      color: #fef08a;
+      font-size: 13px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .coin-chip:hover { background: rgba(234, 179, 8, 0.24); }
+
+    .shop-tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      background: rgba(12, 10, 9, 0.6);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 3px;
+      margin: 10px 0 12px;
+    }
+
+    .shop-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+    }
+
+    .shop-tab.active {
+      background: rgba(234, 179, 8, 0.22);
+      color: #fef08a;
+    }
+
+    .shop-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 230px;
+      overflow-y: auto;
+      margin-bottom: 12px;
+      text-align: left;
+    }
+
+    .shop-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px;
+      border-radius: 12px;
+      background: rgba(12, 10, 9, 0.55);
+      border: 1px solid var(--border);
+    }
+
+    .shop-item-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .shop-swatch {
+      width: 34px;
+      height: 34px;
+      border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.2);
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .shop-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .shop-sub {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 1px;
+    }
+
+    .shop-action {
+      border: none;
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .shop-action.buy {
+      background: linear-gradient(135deg, #facc15, #ca8a04);
+      color: #1c1917;
+    }
+
+    .shop-action.real {
+      background: linear-gradient(135deg, #22c55e, #15803d);
+      color: #ffffff;
+    }
+
+    .shop-action.equip {
+      background: rgba(56, 189, 248, 0.2);
+      color: #bae6fd;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+
+    .shop-action.equipped {
+      background: rgba(255,255,255,0.08);
+      color: #86efac;
+      cursor: default;
+    }
+
+    .sim-note {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(250, 204, 21, 0.08);
+      border: 1px solid rgba(250, 204, 21, 0.2);
+      border-radius: 10px;
+      padding: 7px 10px;
+      margin-bottom: 10px;
+      line-height: 1.35;
+    }
+
+    .pix-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #6ee7b7;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      margin-bottom: 8px;
+    }
+
+    .pix-qr-box {
+      width: 148px;
+      height: 148px;
+      margin: 8px auto 10px;
+      padding: 10px;
+      background: #ffffff;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+
+    .pix-copy-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+
+    .pix-input {
+      flex: 1;
+      min-width: 0;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(12, 10, 9, 0.75);
+      color: var(--text);
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .pix-field {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(12, 10, 9, 0.75);
+      color: var(--text);
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .pix-config-label {
+      display: block;
+      text-align: left;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      margin-top: 8px;
+    }
+
+    .pix-copy-btn {
+      padding: 0 12px;
+      border: none;
+      border-radius: 9px;
+      background: #10b981;
+      color: #052e16;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .pix-copy-btn:hover { filter: brightness(1.08); }
+
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #1c1917;
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      color: #fef08a;
+      font-size: 13px;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 999px;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55);
+      z-index: 40;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-4px);
+    }
+
+    /* Rodapé de regras */
+    .rules {
+      padding: 10px 14px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    .rules strong { color: var(--text); }
+
+    .rules-list {
+      text-align: left;
+      font-size: 13px;
+      line-height: 1.5;
+      color: #d6d3d1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin: 10px 0 16px;
+    }
+
+    .action-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .draw-note {
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .welcome-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    @media (max-width: 480px) {
+      .app { padding: 8px; gap: 8px; }
+      .board-wrap { padding: 6px; border-radius: 14px; }
+      .topbar { padding: 8px 10px; }
+      .brand h1 { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <div>
+          <h1>Damas Brasileiras</h1>
+          <span>Edição Oficial • 8×8</span>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <div class="seg" role="group" aria-label="Modo de jogo">
+          <button id="modeAiBtn" class="active" type="button">vs IA</button>
+          <button id="mode2pBtn" type="button">2 Jogadores</button>
+        </div>
+        <div class="seg" id="diffGroup" role="group" aria-label="Dificuldade">
+          <button id="diffEasyBtn" type="button">Fácil</button>
+          <button id="diffMedBtn" class="active" type="button">Médio</button>
+          <button id="diffHardBtn" type="button">Difícil</button>
+        </div>
+        <button id="coinChip" class="coin-chip" type="button" title="Abrir Loja">🪙 <span id="coinVal">100</span></button>
+        <button id="shopBtn" class="icon-btn" type="button" title="Loja de itens e moedas">🛒 Loja</button>
+        <button id="rankBtn" class="icon-btn" type="button" title="Ver Rank e histórico">🏆 Rank</button>
+        <button id="rulesBtn" class="icon-btn" type="button" title="Regras oficiais">?</button>
+        <button id="soundBtn" class="icon-btn" type="button" title="Ligar/desligar som">🔊</button>
+        <button id="resetBtn" class="icon-btn" type="button" title="Nova partida">↺ Nova</button>
+      </div>
+    </header>
+
+    <div class="status-bar">
+      <div class="turn-pill">
+        <span class="turn-swatch white" id="turnSwatch"></span>
+        <span id="turnText">Vez das Brancas</span>
+      </div>
+      <div class="scores">
+        <span>Brancas: <strong id="whiteCount">12</strong></span>
+        <span>Pretas: <strong id="blackCount">12</strong></span>
+        <button id="hintBtn" class="icon-btn" type="button" style="height:28px; font-size:11px; padding:0 8px;" title="Usar 1 Dica da IA">💡 Dica (<span id="hintCount">1</span>)</button>
+      </div>
+    </div>
+
+    <div class="rank-strip" id="rankStrip" role="button" tabindex="0" title="Abrir painel de Rank">
+      <div class="rank-left">
+        <span class="rank-tier-tag" id="rankBadge">🥉 Bronze</span>
+        <span id="rankPtsText">0 pts</span>
+      </div>
+      <div class="rank-prog-wrap">
+        <div class="rank-prog-bar"><div class="rank-prog-fill" id="rankProgFill"></div></div>
+        <div class="rank-prog-label" id="rankProgLabel">Faltam 100 para Prata</div>
+      </div>
+    </div>
+
+    <div class="hint-line" id="hintLine"></div>
+
+    <div class="board-wrap" id="boardWrap">
+      <div class="board" id="board" role="grid" aria-label="Tabuleiro de damas 8 por 8"></div>
+
+      <div class="overlay" id="welcomeOverlay">
+        <div class="modal" style="max-width: 350px;">
+          <div style="font-size:38px; margin-bottom:6px; filter: drop-shadow(0 4px 12px rgba(250,204,21,0.4));">♛</div>
+          <h2 style="font-size:26px; margin-bottom:6px;">Damas Brasileiras</h2>
+          <p style="font-size:13px; margin-bottom:16px;">
+            Edição oficial 8×8 com Lei da Maioria, Dama voadora, IA em 3 níveis, sistema de Rank e Loja de temas.
+          </p>
+          <button class="primary-btn" id="quickAiBtn" type="button">▶ Jogar contra a IA</button>
+          <div class="welcome-grid">
+            <button class="secondary-btn" id="quick2pBtn" type="button" style="margin-top:0;">👥 2 Jogadores</button>
+            <button class="secondary-btn" id="quickShopBtn" type="button" style="margin-top:0;">🛒 Loja</button>
+          </div>
+          <button class="secondary-btn" id="quickRankBtn" type="button">🏆 Meu Rank</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="rulesOverlay">
+        <div class="modal" style="max-width: 370px;">
+          <h2>Regras Oficiais</h2>
+          <div class="rules-list">
+            <div>• <strong>Movimento:</strong> peças comuns andam 1 casa na diagonal para frente.</div>
+            <div>• <strong>Captura:</strong> obrigatória e pode ser feita para frente ou para trás.</div>
+            <div>• <strong>Lei da Maioria:</strong> havendo mais de uma captura possível, é obrigatório escolher a sequência que captura mais peças.</div>
+            <div>• <strong>Dama (♛):</strong> ao terminar a jogada na última fileira, a peça vira Dama e pode andar e capturar à distância.</div>
+            <div>• <strong>Empate:</strong> 40 lances seguidos (20 de cada lado) sem captura ou promoção declaram empate.</div>
+          </div>
+          <button class="primary-btn" id="closeRulesBtn" type="button">Entendi</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="endOverlay">
+        <div class="modal">
+          <h2 id="winnerTitle">Vitória!</h2>
+          <p id="winnerDesc">Parabéns pela partida.</p>
+          <div class="rank-delta neutral" id="rankDeltaBox">+0 pts</div>
+          <button class="primary-btn" id="playAgainBtn" type="button">Jogar Novamente</button>
+          <button class="secondary-btn" id="openRankFromEndBtn" type="button">🏆 Ver Rank</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="rankOverlay">
+        <div class="modal" style="max-width: 360px;">
+          <h2 id="rankModalTier">🥉 Bronze</h2>
+          <p id="rankModalPts" style="margin-bottom: 8px;">0 pontos de Rank</p>
+          <div class="rank-prog-bar" style="height: 8px; margin-bottom: 4px;">
+            <div class="rank-prog-fill" id="rankModalFill"></div>
+          </div>
+          <div class="rank-prog-label" id="rankModalNext" style="text-align: center; margin-bottom: 8px;"></div>
+
+          <div class="rank-stats-grid">
+            <div class="rank-stat-box">Vitórias<strong id="statWins">0</strong></div>
+            <div class="rank-stat-box">Derrotas<strong id="statLosses">0</strong></div>
+            <div class="rank-stat-box">Sequência<strong id="statStreak">0</strong></div>
+          </div>
+
+          <div style="font-size: 11px; color: var(--muted); text-align: left; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;">
+            Últimas partidas (vs IA)
+          </div>
+          <div class="history-list" id="historyList"></div>
+
+          <button class="primary-btn" id="closeRankBtn" type="button">Voltar ao Jogo</button>
+          <button class="danger-link" id="resetRankBtn" type="button">Zerar pontuação e histórico</button>
+          <div id="resetConfirmBox" class="hidden" style="margin-top: 8px; font-size: 12px; color: #fda4af;">
+            Tem certeza?
+            <button id="confirmResetRankBtn" type="button" class="danger-link" style="margin-left: 8px; font-weight: 800;">Sim, zerar</button>
+            <button id="cancelResetRankBtn" type="button" class="danger-link" style="margin-left: 8px; color: var(--muted);">Cancelar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="shopOverlay">
+        <div class="modal" style="max-width: 390px;">
+          <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;">
+            <h2 style="margin:0; font-size:20px;">🛒 Loja do Jogo</h2>
+            <span class="coin-chip" style="cursor:default;">🪙 <span id="shopCoinVal">100</span></span>
+          </div>
+          <div class="shop-tabs">
+            <button type="button" class="shop-tab active" data-tab="boards">Tabuleiros</button>
+            <button type="button" class="shop-tab" data-tab="pieces">Peças</button>
+            <button type="button" class="shop-tab" data-tab="packs">Moedas & Dicas</button>
+          </div>
+          <div class="shop-list" id="shopList"></div>
+          <button class="primary-btn" id="closeShopBtn" type="button">Fechar Loja</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="checkoutOverlay">
+        <div class="modal" style="max-width: 360px;">
+          <div class="pix-badge">❖ Pagamento via Pix</div>
+          <h2 id="checkoutPrice" style="font-size:22px; margin-bottom:2px;">R$ 0,00</h2>
+          <p id="checkoutDesc" style="margin-bottom:6px; font-size:13px;"></p>
+
+          <div class="pix-qr-box" id="pixQrBox" aria-label="QR Code Pix ilustrativo"></div>
+
+          <div style="font-size:11px; color:var(--muted); text-align:left; margin-bottom:4px;">
+            Pix Copia e Cola <span id="pixReceiverInfo"></span>
+          </div>
+          <div class="pix-copy-row">
+            <input type="text" class="pix-input" id="pixPayloadInput" readonly aria-label="Código Pix Copia e Cola" />
+            <button type="button" class="pix-copy-btn" id="copyPixBtn">Copiar</button>
+          </div>
+
+          <div class="sim-note">
+            <strong>Modo protótipo:</strong> esta tela gera o código Pix localmente, mas não confirma pagamentos bancários automaticamente. Para receber de verdade, conecte um provedor Pix (ex.: Mercado Pago, Asaas ou Efí).
+          </div>
+
+          <button class="primary-btn" id="confirmPurchaseBtn" type="button">Já paguei (Simular confirmação)</button>
+          <button class="secondary-btn" id="openPixConfigFromCheckoutBtn" type="button">⚙ Configurar minha chave Pix</button>
+          <button class="secondary-btn" id="cancelPurchaseBtn" type="button">Cancelar</button>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="pixConfigOverlay">
+        <div class="modal" style="max-width: 350px;">
+          <div class="pix-badge">⚙ Recebimento Pix</div>
+          <h2 style="font-size:20px; margin-bottom:6px;">Configurar Chave Pix</h2>
+          <p style="font-size:12px; margin-bottom:8px;">
+            Os dados abaixo ficam salvos só neste navegador e são usados para montar o código Pix Copia e Cola.
+          </p>
+
+          <label class="pix-config-label">
+            Chave Pix (e-mail, telefone, CPF/CNPJ ou aleatória)
+            <input type="text" class="pix-field" id="pixKeyInput" placeholder="Ex.: seuemail@exemplo.com" />
+          </label>
+          <label class="pix-config-label">
+            Nome do recebedor (até 25 caracteres)
+            <input type="text" class="pix-field" id="pixNameInput" maxlength="25" placeholder="Ex.: SEU NOME" />
+          </label>
+          <label class="pix-config-label">
+            Cidade (até 15 caracteres)
+            <input type="text" class="pix-field" id="pixCityInput" maxlength="15" placeholder="Ex.: EUNAPOLIS" />
+          </label>
+
+          <button class="primary-btn" id="savePixConfigBtn" type="button" style="margin-top:14px;">Salvar Dados Pix</button>
+          <button class="secondary-btn" id="closePixConfigBtn" type="button">Voltar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="action-bar">
+      <button id="undoBtn" class="icon-btn" type="button" title="Desfazer última jogada">↩ Desfazer</button>
+      <button id="offerDrawBtn" class="icon-btn" type="button" title="Encerrar como empate">🤝 Empate</button>
+      <button id="resignBtn" class="icon-btn" type="button" title="Desistir da partida">🏳 Desistir</button>
+      <span class="draw-note" id="halfMoveInfo">Sem captura: 0/40</span>
+    </div>
+
+    <footer class="rules">
+      <strong>Dica rápida:</strong> peças contornadas em laranja têm <strong>captura obrigatória</strong>. Use <strong>💡 Dica</strong> para destacar a melhor jogada da IA.
+    </footer>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    (() => {
+      // === 1. REFERÊNCIAS DO DOM ===
+      const boardWrap = document.getElementById("boardWrap");
+      const boardEl = document.getElementById("board");
+      const coinChip = document.getElementById("coinChip");
+      const coinVal = document.getElementById("coinVal");
+      const shopBtn = document.getElementById("shopBtn");
+      const shopOverlay = document.getElementById("shopOverlay");
+      const shopCoinVal = document.getElementById("shopCoinVal");
+      const shopList = document.getElementById("shopList");
+      const closeShopBtn = document.getElementById("closeShopBtn");
+      const shopTabs = document.querySelectorAll(".shop-tab");
+      const hintBtn = document.getElementById("hintBtn");
+      const hintCountEl = document.getElementById("hintCount");
+      const checkoutOverlay = document.getElementById("checkoutOverlay");
+      const checkoutPrice = document.getElementById("checkoutPrice");
+      const checkoutDesc = document.getElementById("checkoutDesc");
+      const pixQrBox = document.getElementById("pixQrBox");
+      const pixReceiverInfo = document.getElementById("pixReceiverInfo");
+      const pixPayloadInput = document.getElementById("pixPayloadInput");
+      const copyPixBtn = document.getElementById("copyPixBtn");
+      const openPixConfigFromCheckoutBtn = document.getElementById("openPixConfigFromCheckoutBtn");
+      const confirmPurchaseBtn = document.getElementById("confirmPurchaseBtn");
+      const cancelPurchaseBtn = document.getElementById("cancelPurchaseBtn");
+
+      const pixConfigOverlay = document.getElementById("pixConfigOverlay");
+      const pixKeyInput = document.getElementById("pixKeyInput");
+      const pixNameInput = document.getElementById("pixNameInput");
+      const pixCityInput = document.getElementById("pixCityInput");
+      const savePixConfigBtn = document.getElementById("savePixConfigBtn");
+      const closePixConfigBtn = document.getElementById("closePixConfigBtn");
+      const toastEl = document.getElementById("toast");
+      const turnSwatch = document.getElementById("turnSwatch");
+      const turnText = document.getElementById("turnText");
+      const whiteCountEl = document.getElementById("whiteCount");
+      const blackCountEl = document.getElementById("blackCount");
+      const hintLine = document.getElementById("hintLine");
+
+      const modeAiBtn = document.getElementById("modeAiBtn");
+      const mode2pBtn = document.getElementById("mode2pBtn");
+      const diffGroup = document.getElementById("diffGroup");
+      const diffEasyBtn = document.getElementById("diffEasyBtn");
+      const diffMedBtn = document.getElementById("diffMedBtn");
+      const diffHardBtn = document.getElementById("diffHardBtn");
+      const rankBtn = document.getElementById("rankBtn");
+      const rankStrip = document.getElementById("rankStrip");
+      const rankBadge = document.getElementById("rankBadge");
+      const rankPtsText = document.getElementById("rankPtsText");
+      const rankProgFill = document.getElementById("rankProgFill");
+      const rankProgLabel = document.getElementById("rankProgLabel");
+
+      const rulesBtn = document.getElementById("rulesBtn");
+      const rulesOverlay = document.getElementById("rulesOverlay");
+      const closeRulesBtn = document.getElementById("closeRulesBtn");
+      const welcomeOverlay = document.getElementById("welcomeOverlay");
+      const quickAiBtn = document.getElementById("quickAiBtn");
+      const quick2pBtn = document.getElementById("quick2pBtn");
+      const quickShopBtn = document.getElementById("quickShopBtn");
+      const quickRankBtn = document.getElementById("quickRankBtn");
+      const undoBtn = document.getElementById("undoBtn");
+      const offerDrawBtn = document.getElementById("offerDrawBtn");
+      const resignBtn = document.getElementById("resignBtn");
+      const halfMoveInfo = document.getElementById("halfMoveInfo");
+      const soundBtn = document.getElementById("soundBtn");
+      const resetBtn = document.getElementById("resetBtn");
+
+      const endOverlay = document.getElementById("endOverlay");
+      const winnerTitle = document.getElementById("winnerTitle");
+      const winnerDesc = document.getElementById("winnerDesc");
+      const rankDeltaBox = document.getElementById("rankDeltaBox");
+      const openRankFromEndBtn = document.getElementById("openRankFromEndBtn");
+      const playAgainBtn = document.getElementById("playAgainBtn");
+
+      const rankOverlay = document.getElementById("rankOverlay");
+      const rankModalTier = document.getElementById("rankModalTier");
+      const rankModalPts = document.getElementById("rankModalPts");
+      const rankModalFill = document.getElementById("rankModalFill");
+      const rankModalNext = document.getElementById("rankModalNext");
+      const statWins = document.getElementById("statWins");
+      const statLosses = document.getElementById("statLosses");
+      const statStreak = document.getElementById("statStreak");
+      const historyList = document.getElementById("historyList");
+      const closeRankBtn = document.getElementById("closeRankBtn");
+      const resetRankBtn = document.getElementById("resetRankBtn");
+      const resetConfirmBox = document.getElementById("resetConfirmBox");
+      const confirmResetRankBtn = document.getElementById("confirmResetRankBtn");
+      const cancelResetRankBtn = document.getElementById("cancelResetRankBtn");
+
+      // === 2. ÁUDIO SINTETIZADO (Web Audio API) ===
+      let audioCtx = null;
+      let soundOn = true;
+
+      function playSound(kind) {
+        if (!soundOn) return;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!audioCtx) audioCtx = new AC();
+        if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (kind === "move") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(280, now);
+          osc.frequency.exponentialRampToValueAtTime(140, now + 0.08);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+          osc.start(now);
+          osc.stop(now + 0.08);
+        } else if (kind === "capture") {
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(420, now);
+          osc.frequency.exponentialRampToValueAtTime(170, now + 0.14);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+          osc.start(now);
+          osc.stop(now + 0.14);
+        } else if (kind === "king") {
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(523, now);
+          osc.frequency.setValueAtTime(659, now + 0.08);
+          osc.frequency.setValueAtTime(784, now + 0.16);
+          gain.gain.setValueAtTime(0.09, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc.start(now);
+          osc.stop(now + 0.3);
+        } else if (kind === "win") {
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(440, now);
+          osc.frequency.setValueAtTime(554, now + 0.1);
+          osc.frequency.setValueAtTime(659, now + 0.2);
+          osc.frequency.setValueAtTime(880, now + 0.32);
+          gain.gain.setValueAtTime(0.1, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc.start(now);
+          osc.stop(now + 0.55);
+        }
+      }
+
+      // === 2.5. SISTEMA DE PONTOS DE RANK ===
+      const RANK_KEY = "damas_brasileiras_rank_v1";
+      const RANK_TIERS = [
+        { name: "Bronze", icon: "🥉", min: 0, max: 100, bg: "rgba(180, 83, 9, 0.25)", color: "#fdba74" },
+        { name: "Prata", icon: "🥈", min: 100, max: 250, bg: "rgba(148, 163, 184, 0.22)", color: "#e2e8f0" },
+        { name: "Ouro", icon: "🥇", min: 250, max: 450, bg: "rgba(234, 179, 8, 0.22)", color: "#fef08a" },
+        { name: "Platina", icon: "💠", min: 450, max: 700, bg: "rgba(34, 211, 238, 0.2)", color: "#a5f3fc" },
+        { name: "Diamante", icon: "💎", min: 700, max: 1000, bg: "rgba(129, 140, 248, 0.22)", color: "#c7d2fe" },
+        { name: "Mestre", icon: "👑", min: 1000, max: null, bg: "rgba(244, 63, 94, 0.22)", color: "#fecdd3" }
+      ];
+
+      function defaultRankData() {
+        return { points: 0, wins: 0, losses: 0, streak: 0, bestStreak: 0, history: [] };
+      }
+
+      let rankData = defaultRankData();
+      try {
+        const saved = JSON.parse(localStorage.getItem(RANK_KEY) || "null");
+        if (saved && typeof saved.points === "number") {
+          rankData = {
+            points: Math.max(0, Math.floor(saved.points)),
+            wins: Math.max(0, Math.floor(saved.wins || 0)),
+            losses: Math.max(0, Math.floor(saved.losses || 0)),
+            streak: Math.max(0, Math.floor(saved.streak || 0)),
+            bestStreak: Math.max(0, Math.floor(saved.bestStreak || 0)),
+            history: Array.isArray(saved.history) ? saved.history.slice(0, 8) : []
+          };
+        }
+      } catch (_) {}
+
+      function saveRankData() {
+        try {
+          localStorage.setItem(RANK_KEY, JSON.stringify(rankData));
+        } catch (_) {}
+      }
+
+      function getTierInfo(pts) {
+        let tierIndex = 0;
+        for (let i = 0; i < RANK_TIERS.length; i++) {
+          if (pts >= RANK_TIERS[i].min) tierIndex = i;
+        }
+        const tier = RANK_TIERS[tierIndex];
+        const nextTier = RANK_TIERS[tierIndex + 1] || null;
+        if (!nextTier) {
+          return { tier, nextTier: null, pct: 100, needed: 0 };
+        }
+        const span = nextTier.min - tier.min;
+        const pct = Math.max(0, Math.min(100, ((pts - tier.min) / span) * 100));
+        return { tier, nextTier, pct, needed: Math.max(0, nextTier.min - pts) };
+      }
+
+      function renderRankUI() {
+        const info = getTierInfo(rankData.points);
+        rankBadge.textContent = `${info.tier.icon} ${info.tier.name}`;
+        rankBadge.style.background = info.tier.bg;
+        rankBadge.style.color = info.tier.color;
+        rankPtsText.textContent = `${rankData.points} pts`;
+        rankProgFill.style.width = `${info.pct}%`;
+        rankProgLabel.textContent = info.nextTier
+          ? `Faltam ${info.needed} pts para ${info.nextTier.name}`
+          : "Patente máxima alcançada!";
+
+        rankModalTier.textContent = `${info.tier.icon} ${info.tier.name}`;
+        rankModalPts.textContent = `${rankData.points} pontos de Rank`;
+        rankModalFill.style.width = `${info.pct}%`;
+        rankModalNext.textContent = info.nextTier
+          ? `Faltam ${info.needed} pts para ${info.nextTier.name} • Melhor seq.: ${rankData.bestStreak}`
+          : `Você está no topo! • Melhor seq.: ${rankData.bestStreak}`;
+
+        statWins.textContent = String(rankData.wins);
+        statLosses.textContent = String(rankData.losses);
+        statStreak.textContent = String(rankData.streak);
+
+        historyList.innerHTML = "";
+        if (rankData.history.length === 0) {
+          const empty = document.createElement("div");
+          empty.style.cssText = "font-size: 12px; color: var(--muted); text-align: center; padding: 10px 0;";
+          empty.textContent = "Nenhuma partida ranqueada jogada ainda.";
+          historyList.appendChild(empty);
+        } else {
+          for (const h of rankData.history) {
+            const row = document.createElement("div");
+            row.className = "history-item";
+            const label = h.result === "win" ? "Vitória" : "Derrota";
+            const dColor = h.delta >= 0 ? "#86efac" : "#fda4af";
+            const dText = h.delta >= 0 ? `+${h.delta}` : `${h.delta}`;
+            row.innerHTML = `<span>${label} vs <strong>${h.diff}</strong></span><span style="color:${dColor}; font-weight:800;">${dText} pts</span>`;
+            historyList.appendChild(row);
+          }
+        }
+      }
+
+      function applyRankResult(winnerColor) {
+        if (mode !== "ai") {
+          return { text: "Modo 2 Jogadores não altera o Rank", cls: "neutral" };
+        }
+        const prevTier = getTierInfo(rankData.points).tier.name;
+        const diffLabel = difficulty === "hard" ? "Difícil" : difficulty === "medium" ? "Médio" : "Fácil";
+        const won = winnerColor === "w";
+        let delta = 0;
+
+        if (won) {
+          const base = difficulty === "hard" ? 85 : difficulty === "medium" ? 45 : 20;
+          const remainingWhite = countPieces(board).w;
+          const streakBonus = rankData.streak >= 1 ? 5 : 0;
+          delta = base + remainingWhite * 2 + streakBonus;
+          rankData.wins += 1;
+          rankData.streak += 1;
+          if (rankData.streak > rankData.bestStreak) rankData.bestStreak = rankData.streak;
+        } else {
+          const loss = difficulty === "hard" ? -5 : difficulty === "medium" ? -10 : -15;
+          delta = Math.max(-rankData.points, loss);
+          rankData.losses += 1;
+          rankData.streak = 0;
+        }
+
+        const coinReward = won
+          ? (difficulty === "hard" ? 75 : difficulty === "medium" ? 45 : 25)
+          : 10;
+        storeData.coins += coinReward;
+        saveStoreData();
+        applyEquippedVisuals();
+
+        rankData.points = Math.max(0, rankData.points + delta);
+        rankData.history.unshift({
+          result: won ? "win" : "loss",
+          diff: diffLabel,
+          delta
+        });
+        rankData.history = rankData.history.slice(0, 8);
+        saveRankData();
+        renderRankUI();
+
+        const newTier = getTierInfo(rankData.points).tier;
+        if (won && newTier.name !== prevTier) {
+          return { text: `+${delta} pts • +${coinReward} 🪙 • Subiu para ${newTier.icon} ${newTier.name}!`, cls: "up" };
+        }
+        if (won) {
+          return { text: `+${delta} pts • +${coinReward} 🪙 (vs ${diffLabel})`, cls: "up" };
+        }
+        return { text: `${delta} pts • +${coinReward} 🪙 (vs ${diffLabel})`, cls: "down" };
+      }
+
+      // === 2.8. LOJA E COMPRAS SIMULADAS ===
+      const STORE_KEY = "damas_brasileiras_store_v1";
+      const BOARD_THEMES = [
+        { id: "classic", name: "Madeira Clássica", desc: "Visual tradicional aconchegante", price: 0, preview: "linear-gradient(135deg,#e7dcc8 50%,#5c4033 50%)" },
+        { id: "emerald", name: "Esmeralda Real", desc: "Estilo oficial de torneio", price: 120, preview: "linear-gradient(135deg,#ecfdf5 50%,#166534 50%)" },
+        { id: "marble", name: "Mármore Noturno", desc: "Contraste limpo em grafite", price: 200, preview: "linear-gradient(135deg,#e2e8f0 50%,#334155 50%)" },
+        { id: "gold", name: "Ouro Imperial", desc: "Acabamento dourado de luxo", price: 350, preview: "linear-gradient(135deg,#fef3c7 50%,#451a03 50%)" }
+      ];
+      const PIECE_SKINS = [
+        { id: "classic", name: "Marfim & Ébano", desc: "Peças clássicas em relevo", price: 0, preview: "linear-gradient(135deg,#f5f5f4 50%,#292524 50%)" },
+        { id: "gem", name: "Safira & Rubi", desc: "Cores vibrantes neon", price: 180, preview: "linear-gradient(135deg,#38bdf8 50%,#f43f5e 50%)" },
+        { id: "royal", name: "Ouro & Obsidiana", desc: "Edição campeã", price: 300, preview: "linear-gradient(135deg,#facc15 50%,#171717 50%)" }
+      ];
+      const COIN_PACKS = [
+        { id: "pack_s", name: "Punhado de Moedas", coins: 200, amount: 4.90, priceLabel: "R$ 4,90", icon: "🪙" },
+        { id: "pack_m", name: "Bolsa de Moedas", coins: 600, amount: 9.90, priceLabel: "R$ 9,90", icon: "💰" },
+        { id: "pack_l", name: "Baú do Mestre", coins: 1500, amount: 19.90, priceLabel: "R$ 19,90", icon: "👑" }
+      ];
+
+      // === CONFIGURAÇÃO PIX (EMV BR Code + CRC16-CCITT) ===
+      const PIX_CFG_KEY = "damas_brasileiras_pix_cfg_v1";
+      let pixConfig = { key: "", name: "JOGO DAMAS", city: "BRASIL" };
+      try {
+        const savedPix = JSON.parse(localStorage.getItem(PIX_CFG_KEY) || "null");
+        if (savedPix && typeof savedPix === "object") {
+          pixConfig = {
+            key: String(savedPix.key || "").trim(),
+            name: String(savedPix.name || "JOGO DAMAS").trim().slice(0, 25),
+            city: String(savedPix.city || "BRASIL").trim().slice(0, 15)
+          };
+        }
+      } catch (_) {}
+
+      function savePixConfig() {
+        try {
+          localStorage.setItem(PIX_CFG_KEY, JSON.stringify(pixConfig));
+        } catch (_) {}
+      }
+
+      function emvField(id, value) {
+        const v = String(value);
+        return id + String(v.length).padStart(2, "0") + v;
+      }
+
+      function cleanPixText(str, maxLen) {
+        return String(str || "")
+          .normalize("NFD")
+          .replace(/[̀-ͯ]/g, "")
+          .toUpperCase()
+          .replace(/[^A-Z0-9 ]/g, "")
+          .trim()
+          .slice(0, maxLen);
+      }
+
+      function crc16Ccitt(payload) {
+        let crc = 0xFFFF;
+        for (let i = 0; i < payload.length; i++) {
+          crc ^= payload.charCodeAt(i) << 8;
+          for (let j = 0; j < 8; j++) {
+            crc = (crc & 0x8000) ? ((crc << 1) ^ 0x1021) : (crc << 1);
+            crc &= 0xFFFF;
+          }
+        }
+        return crc.toString(16).toUpperCase().padStart(4, "0");
+      }
+
+      function buildPixPayload(amount, txid) {
+        const key = pixConfig.key || "SUA-CHAVE-PIX-AQUI";
+        const name = cleanPixText(pixConfig.name || "JOGO DAMAS", 25) || "JOGO DAMAS";
+        const city = cleanPixText(pixConfig.city || "BRASIL", 15) || "BRASIL";
+        const merchant = emvField("00", "br.gov.bcb.pix") + emvField("01", key);
+        const amtStr = Number(amount).toFixed(2);
+        const addData = emvField("05", cleanPixText(txid || "DAMAS", 15) || "DAMAS");
+
+        const body =
+          emvField("00", "01") +
+          emvField("26", merchant) +
+          emvField("52", "0000") +
+          emvField("53", "986") +
+          emvField("54", amtStr) +
+          emvField("58", "BR") +
+          emvField("59", name) +
+          emvField("60", city) +
+          emvField("62", addData) +
+          "6304";
+        return body + crc16Ccitt(body);
+      }
+
+      function renderPixPreviewSvg(seedText) {
+        // Matriz visual determinística do código (apenas prévia estética no protótipo)
+        const n = 21;
+        let hash = 2166136261;
+        for (let i = 0; i < seedText.length; i++) {
+          hash ^= seedText.charCodeAt(i);
+          hash = Math.imul(hash, 16777619);
+        }
+        const cells = [];
+        const isFinder = (r, c) =>
+          (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7);
+
+        for (let r = 0; r < n; r++) {
+          for (let c = 0; c < n; c++) {
+            if (isFinder(r, c)) {
+              const lr = r >= n - 7 ? r - (n - 7) : r;
+              const lc = c >= n - 7 ? c - (n - 7) : c;
+              const border = lr === 0 || lr === 6 || lc === 0 || lc === 6;
+              const center = lr >= 2 && lr <= 4 && lc >= 2 && lc <= 4;
+              if (border || center) cells.push(`<rect x="${c}" y="${r}" width="1" height="1" fill="#0f172a"/>`);
+            } else {
+              hash ^= (r * 31 + c * 17);
+              hash = Math.imul(hash, 16777619);
+              if ((hash >>> 0) % 2 === 0) {
+                cells.push(`<rect x="${c}" y="${r}" width="1" height="1" fill="#0f172a"/>`);
+              }
+            }
+          }
+        }
+        return `<svg viewBox="0 0 ${n} ${n}" width="128" height="128" xmlns="http://www.w3.org/2000/svg">${cells.join("")}</svg>`;
+      }
+
+      function populatePixCheckout(pack) {
+        const txid = `DAMAS${Date.now().toString().slice(-6)}`;
+        const payload = buildPixPayload(pack.amount, txid);
+        checkoutPrice.textContent = pack.priceLabel;
+        checkoutDesc.textContent = `${pack.name} (+${pack.coins} moedas)`;
+        pixReceiverInfo.textContent = pixConfig.key
+          ? `• Chave: ${pixConfig.key}`
+          : "• Configure sua chave abaixo";
+        pixPayloadInput.value = payload;
+        pixQrBox.innerHTML = renderPixPreviewSvg(payload);
+      }
+
+      function defaultStoreData() {
+        return {
+          coins: 100,
+          hints: 1,
+          ownedBoards: ["classic"],
+          ownedSkins: ["classic"],
+          equippedBoard: "classic",
+          equippedSkin: "classic"
+        };
+      }
+
+      let storeData = defaultStoreData();
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE_KEY) || "null");
+        if (saved && typeof saved.coins === "number") {
+          storeData = {
+            coins: Math.max(0, Math.floor(saved.coins)),
+            hints: Math.max(0, Math.floor(saved.hints ?? 1)),
+            ownedBoards: Array.isArray(saved.ownedBoards) && saved.ownedBoards.length ? saved.ownedBoards : ["classic"],
+            ownedSkins: Array.isArray(saved.ownedSkins) && saved.ownedSkins.length ? saved.ownedSkins : ["classic"],
+            equippedBoard: saved.equippedBoard || "classic",
+            equippedSkin: saved.equippedSkin || "classic"
+          };
+        }
+      } catch (_) {}
+
+      let activeShopTab = "boards";
+      let pendingPack = null;
+      let activeHint = null; // { from: {r,c}, to: {r,c} }
+      let toastTimer = null;
+
+      function saveStoreData() {
+        try {
+          localStorage.setItem(STORE_KEY, JSON.stringify(storeData));
+        } catch (_) {}
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        if (toastTimer) clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2300);
+      }
+
+      function applyEquippedVisuals() {
+        boardWrap.classList.remove("theme-emerald", "theme-marble", "theme-gold");
+        if (storeData.equippedBoard !== "classic") {
+          boardWrap.classList.add(`theme-${storeData.equippedBoard}`);
+        }
+        boardEl.classList.remove("skin-gem", "skin-royal");
+        if (storeData.equippedSkin !== "classic") {
+          boardEl.classList.add(`skin-${storeData.equippedSkin}`);
+        }
+        coinVal.textContent = String(storeData.coins);
+        shopCoinVal.textContent = String(storeData.coins);
+        hintCountEl.textContent = String(storeData.hints);
+      }
+
+      function renderShopList() {
+        applyEquippedVisuals();
+        shopList.innerHTML = "";
+
+        if (activeShopTab === "boards") {
+          for (const item of BOARD_THEMES) {
+            const owned = storeData.ownedBoards.includes(item.id);
+            const equipped = storeData.equippedBoard === item.id;
+            const row = document.createElement("div");
+            row.className = "shop-item";
+            row.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-swatch" style="background:${item.preview};"></div>
+                <div>
+                  <div class="shop-title">${item.name}</div>
+                  <div class="shop-sub">${item.desc}</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            if (equipped) {
+              btn.className = "shop-action equipped";
+              btn.textContent = "✓ Em uso";
+              btn.disabled = true;
+            } else if (owned) {
+              btn.className = "shop-action equip";
+              btn.textContent = "Usar";
+              btn.addEventListener("click", () => {
+                storeData.equippedBoard = item.id;
+                saveStoreData();
+                renderShopList();
+                playSound("move");
+                showToast(`Tabuleiro "${item.name}" ativado!`);
+              });
+            } else {
+              btn.className = "shop-action buy";
+              btn.textContent = `🪙 ${item.price}`;
+              btn.addEventListener("click", () => {
+                if (storeData.coins < item.price) {
+                  activeShopTab = "packs";
+                  syncShopTabs();
+                  renderShopList();
+                  showToast("Moedas insuficientes — confira os pacotes!");
+                  return;
+                }
+                storeData.coins -= item.price;
+                storeData.ownedBoards.push(item.id);
+                storeData.equippedBoard = item.id;
+                saveStoreData();
+                renderShopList();
+                playSound("king");
+                showToast(`Você adquiriu "${item.name}"!`);
+              });
+            }
+            row.appendChild(btn);
+            shopList.appendChild(row);
+          }
+        } else if (activeShopTab === "pieces") {
+          for (const item of PIECE_SKINS) {
+            const owned = storeData.ownedSkins.includes(item.id);
+            const equipped = storeData.equippedSkin === item.id;
+            const row = document.createElement("div");
+            row.className = "shop-item";
+            row.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-swatch" style="background:${item.preview}; border-radius:50%;"></div>
+                <div>
+                  <div class="shop-title">${item.name}</div>
+                  <div class="shop-sub">${item.desc}</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            if (equipped) {
+              btn.className = "shop-action equipped";
+              btn.textContent = "✓ Em uso";
+              btn.disabled = true;
+            } else if (owned) {
+              btn.className = "shop-action equip";
+              btn.textContent = "Usar";
+              btn.addEventListener("click", () => {
+                storeData.equippedSkin = item.id;
+                saveStoreData();
+                renderShopList();
+                playSound("move");
+                showToast(`Peças "${item.name}" ativadas!`);
+              });
+            } else {
+              btn.className = "shop-action buy";
+              btn.textContent = `🪙 ${item.price}`;
+              btn.addEventListener("click", () => {
+                if (storeData.coins < item.price) {
+                  activeShopTab = "packs";
+                  syncShopTabs();
+                  renderShopList();
+                  showToast("Moedas insuficientes — confira os pacotes!");
+                  return;
+                }
+                storeData.coins -= item.price;
+                storeData.ownedSkins.push(item.id);
+                storeData.equippedSkin = item.id;
+                saveStoreData();
+                renderShopList();
+                playSound("king");
+                showToast(`Você adquiriu "${item.name}"!`);
+              });
+            }
+            row.appendChild(btn);
+            shopList.appendChild(row);
+          }
+        } else {
+          // Consumível: pacote de Dicas
+          const hintRow = document.createElement("div");
+          hintRow.className = "shop-item";
+          hintRow.innerHTML = `
+            <div class="shop-item-info">
+              <div class="shop-swatch" style="background:rgba(56,189,248,0.2);">💡</div>
+              <div>
+                <div class="shop-title">3 Dicas da IA</div>
+                <div class="shop-sub">Você tem ${storeData.hints} dica(s)</div>
+              </div>
+            </div>
+          `;
+          const buyHintBtn = document.createElement("button");
+          buyHintBtn.type = "button";
+          buyHintBtn.className = "shop-action buy";
+          buyHintBtn.textContent = "🪙 60";
+          buyHintBtn.addEventListener("click", () => {
+            if (storeData.coins < 60) {
+              showToast("Moedas insuficientes para dicas.");
+              return;
+            }
+            storeData.coins -= 60;
+            storeData.hints += 3;
+            saveStoreData();
+            renderShopList();
+            playSound("king");
+            showToast("+3 Dicas adicionadas!");
+          });
+          hintRow.appendChild(buyHintBtn);
+          shopList.appendChild(hintRow);
+
+          // Botão rápido para configurar chave Pix
+          const pixRow = document.createElement("div");
+          pixRow.className = "shop-item";
+          pixRow.innerHTML = `
+            <div class="shop-item-info">
+              <div class="shop-swatch" style="background:rgba(16,185,129,0.2); color:#6ee7b7;">❖</div>
+              <div>
+                <div class="shop-title">Receber via Pix</div>
+                <div class="shop-sub">${pixConfig.key ? `Chave: ${pixConfig.key}` : "Nenhuma chave configurada"}</div>
+              </div>
+            </div>
+          `;
+          const cfgPixBtn = document.createElement("button");
+          cfgPixBtn.type = "button";
+          cfgPixBtn.className = "shop-action equip";
+          cfgPixBtn.textContent = pixConfig.key ? "Editar" : "Configurar";
+          cfgPixBtn.addEventListener("click", () => {
+            pixKeyInput.value = pixConfig.key;
+            pixNameInput.value = pixConfig.name;
+            pixCityInput.value = pixConfig.city;
+            pixConfigOverlay.classList.remove("hidden");
+          });
+          pixRow.appendChild(cfgPixBtn);
+          shopList.appendChild(pixRow);
+
+          const note = document.createElement("div");
+          note.className = "sim-note";
+          note.style.margin = "4px 0 2px";
+          note.textContent = "Checkout Pix em modo protótipo: gera o código Copia e Cola localmente sem validação bancária.";
+          shopList.appendChild(note);
+
+          for (const pack of COIN_PACKS) {
+            const row = document.createElement("div");
+            row.className = "shop-item";
+            row.innerHTML = `
+              <div class="shop-item-info">
+                <div class="shop-swatch" style="background:rgba(234,179,8,0.18);">${pack.icon}</div>
+                <div>
+                  <div class="shop-title">+${pack.coins} Moedas</div>
+                  <div class="shop-sub">${pack.name} • Pix</div>
+                </div>
+              </div>
+            `;
+            const btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "shop-action real";
+            btn.textContent = pack.priceLabel;
+            btn.addEventListener("click", () => {
+              pendingPack = pack;
+              populatePixCheckout(pack);
+              checkoutOverlay.classList.remove("hidden");
+            });
+            row.appendChild(btn);
+            shopList.appendChild(row);
+          }
+        }
+      }
+
+      function syncShopTabs() {
+        shopTabs.forEach((t) => {
+          t.classList.toggle("active", t.dataset.tab === activeShopTab);
+        });
+      }
+
+      function computeHintMove() {
+        if (legalSequences.length === 0) return null;
+        let bestScore = turn === "w" ? Infinity : -Infinity;
+        let bestSeq = legalSequences[0];
+        for (const seq of legalSequences) {
+          const { board: next } = applySequence(board, seq);
+          const sc = evaluateBoard(next);
+          if (turn === "w" ? sc < bestScore : sc > bestScore) {
+            bestScore = sc;
+            bestSeq = seq;
+          }
+        }
+        return { from: bestSeq.from, to: { r: bestSeq.steps[0].r, c: bestSeq.steps[0].c } };
+      }
+
+      // === 3. ESTADO DO JOGO ===
+      // Cores: "w" (Brancas - baixo, sobem) | "b" (Pretas - topo, descem)
+      // Peça: { color: "w" | "b", king: boolean } | null
+      let mode = "ai"; // "ai" | "2p"
+      let difficulty = "medium"; // "easy" | "medium" | "hard"
+      let board = [];
+      let turn = "w";
+      let selected = null; // { r, c }
+      let lockedPiece = null; // durante captura em cadeia
+      let legalSequences = []; // lista de sequências completas permitidas (Lei da Maioria)
+      let currentMovesForSelected = []; // próximos passos possíveis a partir da peça selecionada
+      let lastMove = null; // { from: {r,c}, to: {r,c} }
+      let gameOver = false;
+      let aiTimer = null;
+      let halfMoveClock = 0;
+      let undoStack = [];
+
+      const DIRS = [
+        [-1, -1],
+        [-1, 1],
+        [1, -1],
+        [1, 1]
+      ];
+
+      function inBounds(r, c) {
+        return r >= 0 && r < 8 && c >= 0 && c < 8;
+      }
+
+      function cloneBoard(b) {
+        return b.map((row) => row.map((cell) => (cell ? { color: cell.color, king: cell.king } : null)));
+      }
+
+      function initBoard() {
+        const b = Array.from({ length: 8 }, () => Array(8).fill(null));
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            if ((r + c) % 2 === 1) {
+              if (r < 3) b[r][c] = { color: "b", king: false };
+              else if (r > 4) b[r][c] = { color: "w", king: false };
+            }
+          }
+        }
+        return b;
+      }
+
+      // === 4. MOTOR DE REGRAS (DAMAS BRASILEIRAS) ===
+      function getCaptureChainsFrom(b, r, c, piece, alreadyCaptured = []) {
+        const chains = [];
+        const isCaptured = (rr, cc) => alreadyCaptured.some((p) => p.r === rr && p.c === cc);
+
+        if (!piece.king) {
+          // Peça comum captura nas 4 diagonais
+          for (const [dr, dc] of DIRS) {
+            const mr = r + dr;
+            const mc = c + dc;
+            const lr = r + dr * 2;
+            const lc = c + dc * 2;
+            if (!inBounds(lr, lc)) continue;
+            const mid = b[mr][mc];
+            if (mid && mid.color !== piece.color && !isCaptured(mr, mc) && b[lr][lc] === null) {
+              const step = { r: lr, c: lc, captured: { r: mr, c: mc } };
+              // Move temporariamente (sem remover mid do tabuleiro ainda para manter regra)
+              const nb = cloneBoard(b);
+              nb[r][c] = null;
+              nb[lr][lc] = { color: piece.color, king: false };
+              const nextCap = [...alreadyCaptured, { r: mr, c: mc }];
+              const subChains = getCaptureChainsFrom(nb, lr, lc, piece, nextCap);
+              if (subChains.length === 0) {
+                chains.push([step]);
+              } else {
+                for (const sc of subChains) chains.push([step, ...sc]);
+              }
+            }
+          }
+        } else {
+          // Dama voadora captura à distância e pode parar em qualquer casa vazia após a peça capturada
+          for (const [dr, dc] of DIRS) {
+            let sr = r + dr;
+            let sc = c + dc;
+            let foundEnemy = null;
+
+            while (inBounds(sr, sc)) {
+              const cell = b[sr][sc];
+              if (cell === null) {
+                if (foundEnemy) {
+                  const step = { r: sr, c: sc, captured: foundEnemy };
+                  const nb = cloneBoard(b);
+                  nb[r][c] = null;
+                  nb[sr][sc] = { color: piece.color, king: true };
+                  const nextCap = [...alreadyCaptured, foundEnemy];
+                  const subChains = getCaptureChainsFrom(nb, sr, sc, piece, nextCap);
+                  if (subChains.length === 0) {
+                    chains.push([step]);
+                  } else {
+                    for (const sub of subChains) chains.push([step, ...sub]);
+                  }
+                }
+              } else if (cell.color === piece.color || isCaptured(sr, sc)) {
+                break;
+              } else {
+                if (foundEnemy) break; // duas peças inimigas seguidas bloqueiam
+                foundEnemy = { r: sr, c: sc };
+              }
+              sr += dr;
+              sc += dc;
+            }
+          }
+        }
+
+        return chains;
+      }
+
+      function getSimpleMovesFrom(b, r, c, piece) {
+        const moves = [];
+        if (!piece.king) {
+          const forward = piece.color === "w" ? -1 : 1;
+          for (const dc of [-1, 1]) {
+            const nr = r + forward;
+            const nc = c + dc;
+            if (inBounds(nr, nc) && b[nr][nc] === null) {
+              moves.push({ from: { r, c }, steps: [{ r: nr, c: nc, captured: null }] });
+            }
+          }
+        } else {
+          for (const [dr, dc] of DIRS) {
+            let nr = r + dr;
+            let nc = c + dc;
+            while (inBounds(nr, nc) && b[nr][nc] === null) {
+              moves.push({ from: { r, c }, steps: [{ r: nr, c: nc, captured: null }] });
+              nr += dr;
+              nc += dc;
+            }
+          }
+        }
+        return moves;
+      }
+
+      function getLegalSequences(b, color) {
+        let captureSeqs = [];
+        let maxLen = 0;
+
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p || p.color !== color) continue;
+            const chains = getCaptureChainsFrom(b, r, c, p, []);
+            for (const steps of chains) {
+              if (steps.length > maxLen) {
+                maxLen = steps.length;
+                captureSeqs = [{ from: { r, c }, steps }];
+              } else if (steps.length === maxLen && maxLen > 0) {
+                captureSeqs.push({ from: { r, c }, steps });
+              }
+            }
+          }
+        }
+
+        if (maxLen > 0) return captureSeqs;
+
+        const simple = [];
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p || p.color !== color) continue;
+            simple.push(...getSimpleMovesFrom(b, r, c, p));
+          }
+        }
+        return simple;
+      }
+
+      function applySequence(b, seq) {
+        const nb = cloneBoard(b);
+        const piece = nb[seq.from.r][seq.from.c];
+        nb[seq.from.r][seq.from.c] = null;
+
+        let dest = seq.from;
+        for (const step of seq.steps) {
+          if (step.captured) nb[step.captured.r][step.captured.c] = null;
+          dest = { r: step.r, c: step.c };
+        }
+
+        let promoted = false;
+        if (!piece.king) {
+          if ((piece.color === "w" && dest.r === 0) || (piece.color === "b" && dest.r === 7)) {
+            piece.king = true;
+            promoted = true;
+          }
+        }
+        nb[dest.r][dest.c] = piece;
+        return { board: nb, promoted, dest };
+      }
+
+      function countPieces(b) {
+        let w = 0, bl = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (p?.color === "w") w++;
+            else if (p?.color === "b") bl++;
+          }
+        }
+        return { w, b: bl };
+      }
+
+      // === 5. INTELIGÊNCIA ARTIFICIAL ===
+      function evaluateBoard(b) {
+        let score = 0;
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const p = b[r][c];
+            if (!p) continue;
+            let val = p.king ? 3.4 : 1;
+            // Bônus posicional para peças comuns avançarem
+            if (!p.king) {
+              val += p.color === "b" ? r * 0.08 : (7 - r) * 0.08;
+            }
+            // Leve bônus para centro
+            if (c >= 2 && c <= 5 && r >= 2 && r <= 5) val += 0.08;
+            score += p.color === "b" ? val : -val;
+          }
+        }
+        return score;
+      }
+
+      function orderSequences(seqs) {
+        // Prioriza capturas e sequências mais longas para acelerar a poda Alfa-Beta
+        return seqs.slice().sort((a, b) => {
+          const aCap = a.steps[0]?.captured ? a.steps.length : 0;
+          const bCap = b.steps[0]?.captured ? b.steps.length : 0;
+          return bCap - aCap;
+        });
+      }
+
+      function minimax(b, depth, alpha, beta, isMaximizing) {
+        const color = isMaximizing ? "b" : "w";
+        const seqs = getLegalSequences(b, color);
+
+        if (seqs.length === 0) {
+          // Sem lances legais = derrota para quem joga agora
+          return isMaximizing ? -900 - depth : 900 + depth;
+        }
+        if (depth === 0) {
+          return evaluateBoard(b);
+        }
+
+        const ordered = orderSequences(seqs);
+
+        if (isMaximizing) {
+          let maxEval = -Infinity;
+          for (const seq of ordered) {
+            const { board: nextBoard } = applySequence(b, seq);
+            const score = minimax(nextBoard, depth - 1, alpha, beta, false);
+            if (score > maxEval) maxEval = score;
+            if (score > alpha) alpha = score;
+            if (beta <= alpha) break; // poda Alfa-Beta
+          }
+          return maxEval;
+        } else {
+          let minEval = Infinity;
+          for (const seq of ordered) {
+            const { board: nextBoard } = applySequence(b, seq);
+            const score = minimax(nextBoard, depth - 1, alpha, beta, true);
+            if (score < minEval) minEval = score;
+            if (score < beta) beta = score;
+            if (beta <= alpha) break; // poda Alfa-Beta
+          }
+          return minEval;
+        }
+      }
+
+      function chooseAiSequence() {
+        const seqs = getLegalSequences(board, "b");
+        if (seqs.length === 0) return null;
+
+        if (difficulty === "easy") {
+          return seqs[Math.floor(Math.random() * seqs.length)];
+        }
+
+        // Médio olha 2 lances à frente; Difícil olha 4 lances à frente com poda Alfa-Beta
+        const depth = difficulty === "hard" ? 4 : 2;
+        const ordered = orderSequences(seqs);
+        let bestScore = -Infinity;
+        let bestSeqs = [];
+
+        for (const seq of ordered) {
+          const { board: afterAi } = applySequence(board, seq);
+          const sc = minimax(afterAi, depth - 1, -Infinity, Infinity, false);
+
+          if (sc > bestScore + 0.001) {
+            bestScore = sc;
+            bestSeqs = [seq];
+          } else if (Math.abs(sc - bestScore) <= 0.001) {
+            bestSeqs.push(seq);
+          }
+        }
+
+        return bestSeqs[Math.floor(Math.random() * bestSeqs.length)];
+      }
+
+      function runAiTurn() {
+        if (gameOver || mode !== "ai" || turn !== "b") return;
+        const seq = chooseAiSequence();
+        if (!seq) {
+          finishGame("w");
+          return;
+        }
+
+        const hadCapture = seq.steps.some((s) => s.captured !== null);
+        const result = applySequence(board, seq);
+        const lastStep = seq.steps[seq.steps.length - 1];
+        lastMove = { from: seq.from, to: { r: lastStep.r, c: lastStep.c } };
+        board = result.board;
+
+        if (hadCapture || result.promoted) halfMoveClock = 0;
+        else halfMoveClock += 1;
+
+        if (result.promoted) {
+          playSound("king");
+          showToast("A IA promoveu uma Dama!");
+        } else if (hadCapture) playSound("capture");
+        else playSound("move");
+
+        endTurn();
+      }
+
+      // === 6. FLUXO DE TURNOS E CLIQUES ===
+      function pushUndoSnapshot() {
+        undoStack.push({
+          board: cloneBoard(board),
+          turn,
+          lastMove: lastMove ? { from: { ...lastMove.from }, to: { ...lastMove.to } } : null,
+          halfMoveClock
+        });
+        if (undoStack.length > 20) undoStack.shift();
+      }
+
+      function finishGame(winnerColor, reasonText) {
+        gameOver = true;
+        if (aiTimer) clearTimeout(aiTimer);
+        playSound("win");
+
+        if (winnerColor === "draw") {
+          winnerTitle.textContent = "Empate!";
+          winnerDesc.textContent = reasonText || "A partida terminou empatada.";
+          if (mode === "ai") {
+            storeData.coins += 10;
+            saveStoreData();
+            applyEquippedVisuals();
+            rankDeltaBox.textContent = "0 pts • +10 🪙 (Empate)";
+          } else {
+            rankDeltaBox.textContent = "Empate no modo 2 Jogadores";
+          }
+          rankDeltaBox.className = "rank-delta neutral";
+          endOverlay.classList.remove("hidden");
+          render();
+          return;
+        }
+
+        if (winnerColor === "w") {
+          winnerTitle.textContent = "Vitória das Brancas!";
+          winnerDesc.textContent = reasonText || (mode === "ai"
+            ? "Mandou muito bem! Você venceu o computador."
+            : "As peças Brancas venceram a partida.");
+        } else {
+          winnerTitle.textContent = mode === "ai" ? "Vitória da IA!" : "Vitória das Pretas!";
+          winnerDesc.textContent = reasonText || (mode === "ai"
+            ? "Boa tentativa! Que tal tentar uma revanche?"
+            : "As peças Pretas venceram a partida.");
+        }
+
+        const rankRes = applyRankResult(winnerColor);
+        rankDeltaBox.textContent = rankRes.text;
+        rankDeltaBox.className = `rank-delta ${rankRes.cls}`;
+
+        endOverlay.classList.remove("hidden");
+        render();
+      }
+
+      function endTurn() {
+        selected = null;
+        lockedPiece = null;
+        activeHint = null;
+        currentMovesForSelected = [];
+
+        turn = turn === "w" ? "b" : "w";
+        legalSequences = getLegalSequences(board, turn);
+
+        const counts = countPieces(board);
+        if (counts.w === 0 || (turn === "w" && legalSequences.length === 0)) {
+          finishGame("b");
+          return;
+        }
+        if (counts.b === 0 || (turn === "b" && legalSequences.length === 0)) {
+          finishGame("w");
+          return;
+        }
+        if (halfMoveClock >= 40) {
+          finishGame("draw", "Empate pela regra dos 40 lances sem captura ou promoção.");
+          return;
+        }
+
+        render();
+
+        if (mode === "ai" && turn === "b" && !gameOver) {
+          aiTimer = setTimeout(runAiTurn, 420);
+        }
+      }
+
+      function getNextStepsForSelected(r, c) {
+        // Filtra apenas sequências que começam em (r,c)
+        const matching = legalSequences.filter((s) => s.from.r === r && s.from.c === c);
+        const map = new Map();
+        for (const seq of matching) {
+          const step = seq.steps[0];
+          const key = `${step.r},${step.c}`;
+          if (!map.has(key)) {
+            map.set(key, { r: step.r, c: step.c, captured: step.captured, seqs: [] });
+          }
+          map.get(key).seqs.push(seq);
+        }
+        return Array.from(map.values());
+      }
+
+      function handleSquareClick(r, c) {
+        if (gameOver) return;
+        if (mode === "ai" && turn === "b") return;
+        if ((r + c) % 2 === 0) return;
+
+        // Verifica se clicou em um destino válido da peça selecionada
+        const target = currentMovesForSelected.find((m) => m.r === r && m.c === c);
+        if (selected && target) {
+          if (!lockedPiece) pushUndoSnapshot();
+          const prevPos = { r: selected.r, c: selected.c };
+          const piece = board[prevPos.r][prevPos.c];
+          board[prevPos.r][prevPos.c] = null;
+          board[r][c] = piece;
+          lastMove = { from: prevPos, to: { r, c } };
+
+          if (target.captured) {
+            halfMoveClock = 0;
+            board[target.captured.r][target.captured.c] = null;
+            playSound("capture");
+
+            const remaining = target.seqs
+              .filter((s) => s.steps.length > 1)
+              .map((s) => ({ from: { r, c }, steps: s.steps.slice(1) }));
+
+            if (remaining.length > 0) {
+              lockedPiece = { r, c };
+              selected = { r, c };
+              legalSequences = remaining;
+              currentMovesForSelected = getNextStepsForSelected(r, c);
+              render();
+              return;
+            }
+          } else {
+            halfMoveClock += 1;
+            playSound("move");
+          }
+
+          if (!piece.king) {
+            if ((piece.color === "w" && r === 0) || (piece.color === "b" && r === 7)) {
+              piece.king = true;
+              halfMoveClock = 0;
+              playSound("king");
+              showToast("Dama promovida! ♛");
+            }
+          }
+
+          endTurn();
+          return;
+        }
+
+        // Não permite trocar de peça no meio de uma captura em cadeia
+        if (lockedPiece) return;
+
+        // Seleciona uma peça válida do jogador atual
+        const piece = board[r][c];
+        if (piece && piece.color === turn) {
+          const moves = getNextStepsForSelected(r, c);
+          if (moves.length > 0) {
+            selected = { r, c };
+            currentMovesForSelected = moves;
+          } else {
+            selected = null;
+            currentMovesForSelected = [];
+          }
+          render();
+        } else {
+          selected = null;
+          currentMovesForSelected = [];
+          render();
+        }
+      }
+
+      // === 7. RENDERIZAÇÃO ===
+      function render() {
+        const counts = countPieces(board);
+        whiteCountEl.textContent = String(counts.w);
+        blackCountEl.textContent = String(counts.b);
+        halfMoveInfo.textContent = `Sem captura: ${halfMoveClock}/40`;
+        undoBtn.disabled = gameOver || undoStack.length === 0 || Boolean(lockedPiece) || (mode === "ai" && turn === "b");
+        undoBtn.style.opacity = undoBtn.disabled ? "0.45" : "1";
+
+        turnSwatch.className = `turn-swatch ${turn === "w" ? "white" : "black"}`;
+        if (gameOver) {
+          turnText.textContent = "Partida encerrada";
+        } else if (mode === "ai" && turn === "b") {
+          turnText.textContent = "IA pensando...";
+        } else {
+          turnText.textContent = turn === "w" ? "Vez das Brancas" : "Vez das Pretas";
+        }
+
+        const mustCapture = legalSequences.some((s) => s.steps.some((st) => st.captured !== null));
+        const mustPieces = new Set(
+          mustCapture ? legalSequences.map((s) => `${s.from.r},${s.from.c}`) : []
+        );
+
+        if (gameOver) {
+          hintLine.textContent = "";
+        } else if (lockedPiece) {
+          hintLine.textContent = "Continue a captura em cadeia!";
+        } else if (mustCapture && !(mode === "ai" && turn === "b")) {
+          hintLine.textContent = "Captura obrigatória! Escolha uma peça destacada em laranja.";
+        } else {
+          hintLine.textContent = "";
+        }
+
+        const legalDestMap = new Map();
+        for (const m of currentMovesForSelected) {
+          legalDestMap.set(`${m.r},${m.c}`, Boolean(m.captured));
+        }
+
+        boardEl.innerHTML = "";
+        for (let r = 0; r < 8; r++) {
+          for (let c = 0; c < 8; c++) {
+            const isDark = (r + c) % 2 === 1;
+            const sq = document.createElement("div");
+            sq.className = `sq ${isDark ? "dark" : "light"}`;
+            sq.setAttribute("role", "gridcell");
+
+            if (lastMove && ((lastMove.from.r === r && lastMove.from.c === c) || (lastMove.to.r === r && lastMove.to.c === c))) {
+              sq.classList.add("last-move");
+            }
+
+            if (activeHint && activeHint.from.r === r && activeHint.from.c === c) {
+              sq.classList.add("hint-from");
+            }
+            if (activeHint && activeHint.to.r === r && activeHint.to.c === c) {
+              sq.classList.add("hint-to");
+            }
+
+            if (selected && selected.r === r && selected.c === c) {
+              sq.classList.add("selected");
+            }
+
+            const key = `${r},${c}`;
+            if (legalDestMap.has(key)) {
+              sq.classList.add("legal");
+              if (legalDestMap.get(key)) sq.classList.add("capture");
+            }
+
+            const p = board[r][c];
+            if (p) {
+              const pEl = document.createElement("div");
+              pEl.className = `piece ${p.color === "w" ? "white" : "black"}`;
+              if (p.king) {
+                pEl.classList.add("king");
+                const crown = document.createElement("span");
+                crown.className = "crown";
+                crown.textContent = "♛";
+                crown.style.color = p.color === "w" ? "#b45309" : "#facc15";
+                pEl.appendChild(crown);
+              }
+              if (mustPieces.has(key) && !(mode === "ai" && turn === "b")) {
+                pEl.classList.add("must-capture");
+              }
+              if (selected && selected.r === r && selected.c === c) {
+                pEl.classList.add("selectable");
+              }
+              sq.appendChild(pEl);
+            }
+
+            if (c === 0) {
+              const rLbl = document.createElement("span");
+              rLbl.className = "coord-row";
+              rLbl.textContent = String(8 - r);
+              sq.appendChild(rLbl);
+            }
+            if (r === 7) {
+              const cLbl = document.createElement("span");
+              cLbl.className = "coord-col";
+              cLbl.textContent = String.fromCharCode(97 + c);
+              sq.appendChild(cLbl);
+            }
+
+            if (isDark) {
+              sq.addEventListener("click", () => handleSquareClick(r, c));
+            }
+            boardEl.appendChild(sq);
+          }
+        }
+      }
+
+      // === 8. CONTROLES E INICIALIZAÇÃO ===
+      function startNewGame() {
+        if (aiTimer) clearTimeout(aiTimer);
+        board = initBoard();
+        turn = "w";
+        selected = null;
+        lockedPiece = null;
+        activeHint = null;
+        lastMove = null;
+        halfMoveClock = 0;
+        undoStack = [];
+        gameOver = false;
+        legalSequences = getLegalSequences(board, turn);
+        currentMovesForSelected = [];
+        endOverlay.classList.add("hidden");
+        render();
+      }
+
+      modeAiBtn.addEventListener("click", () => {
+        mode = "ai";
+        modeAiBtn.classList.add("active");
+        mode2pBtn.classList.remove("active");
+        diffGroup.style.display = "inline-flex";
+        startNewGame();
+      });
+
+      mode2pBtn.addEventListener("click", () => {
+        mode = "2p";
+        mode2pBtn.classList.add("active");
+        modeAiBtn.classList.remove("active");
+        diffGroup.style.display = "none";
+        startNewGame();
+      });
+
+      function setDifficulty(level) {
+        difficulty = level;
+        diffEasyBtn.classList.toggle("active", level === "easy");
+        diffMedBtn.classList.toggle("active", level === "medium");
+        diffHardBtn.classList.toggle("active", level === "hard");
+      }
+
+      diffEasyBtn.addEventListener("click", () => setDifficulty("easy"));
+      diffMedBtn.addEventListener("click", () => setDifficulty("medium"));
+      diffHardBtn.addEventListener("click", () => setDifficulty("hard"));
+
+      soundBtn.addEventListener("click", () => {
+        soundOn = !soundOn;
+        soundBtn.textContent = soundOn ? "🔊" : "🔇";
+      });
+
+      function openRankModal() {
+        resetConfirmBox.classList.add("hidden");
+        renderRankUI();
+        rankOverlay.classList.remove("hidden");
+      }
+
+      rankBtn.addEventListener("click", openRankModal);
+      rankStrip.addEventListener("click", openRankModal);
+      rankStrip.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          openRankModal();
+        }
+      });
+      openRankFromEndBtn.addEventListener("click", openRankModal);
+      closeRankBtn.addEventListener("click", () => rankOverlay.classList.add("hidden"));
+
+      resetRankBtn.addEventListener("click", () => {
+        resetConfirmBox.classList.remove("hidden");
+      });
+      cancelResetRankBtn.addEventListener("click", () => {
+        resetConfirmBox.classList.add("hidden");
+      });
+      confirmResetRankBtn.addEventListener("click", () => {
+        rankData = defaultRankData();
+        saveRankData();
+        renderRankUI();
+        resetConfirmBox.classList.add("hidden");
+      });
+
+      quickAiBtn.addEventListener("click", () => {
+        welcomeOverlay.classList.add("hidden");
+        mode = "ai";
+        modeAiBtn.classList.add("active");
+        mode2pBtn.classList.remove("active");
+        diffGroup.style.display = "inline-flex";
+        startNewGame();
+      });
+      quick2pBtn.addEventListener("click", () => {
+        welcomeOverlay.classList.add("hidden");
+        mode = "2p";
+        mode2pBtn.classList.add("active");
+        modeAiBtn.classList.remove("active");
+        diffGroup.style.display = "none";
+        startNewGame();
+      });
+      quickShopBtn.addEventListener("click", () => {
+        welcomeOverlay.classList.add("hidden");
+        openShopModal("boards");
+      });
+      quickRankBtn.addEventListener("click", () => {
+        welcomeOverlay.classList.add("hidden");
+        openRankModal();
+      });
+
+      rulesBtn.addEventListener("click", () => rulesOverlay.classList.remove("hidden"));
+      closeRulesBtn.addEventListener("click", () => rulesOverlay.classList.add("hidden"));
+
+      undoBtn.addEventListener("click", () => {
+        if (gameOver || undoStack.length === 0 || lockedPiece) return;
+        if (mode === "ai" && turn === "b") return;
+        if (aiTimer) clearTimeout(aiTimer);
+        const snap = undoStack.pop();
+        board = snap.board;
+        turn = snap.turn;
+        lastMove = snap.lastMove;
+        halfMoveClock = snap.halfMoveClock;
+        selected = null;
+        activeHint = null;
+        legalSequences = getLegalSequences(board, turn);
+        currentMovesForSelected = [];
+        playSound("move");
+        showToast("Jogada desfeita!");
+        render();
+      });
+
+      offerDrawBtn.addEventListener("click", () => {
+        if (gameOver) return;
+        finishGame("draw", "Partida encerrada em empate por acordo.");
+      });
+
+      resignBtn.addEventListener("click", () => {
+        if (gameOver) return;
+        const winner = turn === "w" ? "b" : "w";
+        finishGame(winner, turn === "w" ? "As Brancas desistiram da partida." : "As Pretas desistiram da partida.");
+      });
+
+      resetBtn.addEventListener("click", () => {
+        welcomeOverlay.classList.add("hidden");
+        startNewGame();
+      });
+      playAgainBtn.addEventListener("click", startNewGame);
+
+      function openShopModal(tab) {
+        if (tab) activeShopTab = tab;
+        syncShopTabs();
+        renderShopList();
+        shopOverlay.classList.remove("hidden");
+      }
+
+      shopBtn.addEventListener("click", () => openShopModal());
+      coinChip.addEventListener("click", () => openShopModal("packs"));
+      closeShopBtn.addEventListener("click", () => shopOverlay.classList.add("hidden"));
+      shopTabs.forEach((tab) => {
+        tab.addEventListener("click", () => {
+          activeShopTab = tab.dataset.tab;
+          syncShopTabs();
+          renderShopList();
+        });
+      });
+
+      copyPixBtn.addEventListener("click", () => {
+        const text = pixPayloadInput.value;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text)
+            .then(() => showToast("Código Pix copiado!"))
+            .catch(() => {
+              pixPayloadInput.select();
+              document.execCommand("copy");
+              showToast("Código Pix copiado!");
+            });
+        } else {
+          pixPayloadInput.select();
+          document.execCommand("copy");
+          showToast("Código Pix copiado!");
+        }
+      });
+
+      openPixConfigFromCheckoutBtn.addEventListener("click", () => {
+        pixKeyInput.value = pixConfig.key;
+        pixNameInput.value = pixConfig.name;
+        pixCityInput.value = pixConfig.city;
+        pixConfigOverlay.classList.remove("hidden");
+      });
+
+      savePixConfigBtn.addEventListener("click", () => {
+        pixConfig = {
+          key: pixKeyInput.value.trim(),
+          name: pixNameInput.value.trim().slice(0, 25) || "JOGO DAMAS",
+          city: pixCityInput.value.trim().slice(0, 15) || "BRASIL"
+        };
+        savePixConfig();
+        pixConfigOverlay.classList.add("hidden");
+        renderShopList();
+        if (pendingPack && !checkoutOverlay.classList.contains("hidden")) {
+          populatePixCheckout(pendingPack);
+        }
+        showToast("Chave Pix salva neste navegador!");
+      });
+
+      closePixConfigBtn.addEventListener("click", () => {
+        pixConfigOverlay.classList.add("hidden");
+      });
+
+      confirmPurchaseBtn.addEventListener("click", () => {
+        if (pendingPack) {
+          storeData.coins += pendingPack.coins;
+          saveStoreData();
+          renderShopList();
+          playSound("king");
+          showToast(`Pagamento simulado! +${pendingPack.coins} moedas.`);
+          pendingPack = null;
+        }
+        checkoutOverlay.classList.add("hidden");
+      });
+      cancelPurchaseBtn.addEventListener("click", () => {
+        pendingPack = null;
+        checkoutOverlay.classList.add("hidden");
+      });
+
+      hintBtn.addEventListener("click", () => {
+        if (gameOver || (mode === "ai" && turn === "b")) return;
+        if (storeData.hints <= 0) {
+          openShopModal("packs");
+          showToast("Sem dicas — pegue mais na Loja!");
+          return;
+        }
+        const h = computeHintMove();
+        if (!h) return;
+        storeData.hints -= 1;
+        saveStoreData();
+        applyEquippedVisuals();
+        activeHint = h;
+        selected = { r: h.from.r, c: h.from.c };
+        currentMovesForSelected = getNextStepsForSelected(h.from.r, h.from.c);
+        playSound("move");
+        showToast("Dica ativada — jogada destacada em azul!");
+        render();
+      });
+
+      applyEquippedVisuals();
+      renderRankUI();
+      startNewGame();
+    })();
+  </script>
+</body>
+</html>
