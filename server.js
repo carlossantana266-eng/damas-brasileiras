@@ -13,14 +13,21 @@ app.use(express.json());
 app.use(express.static(path.join(__dirname)));
 
 const PORT = process.env.PORT || 3000;
-const MP_ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN || "";
-const PUBLIC_BASE_URL = process.env.PUBLIC_BASE_URL || "";
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+
+// === CONFIGURAÇÃO PAGBANK / PAGSEGURO ===
+const PAGBANK_TOKEN = process.env.PAGBANK_TOKEN || "";
+const PAGBANK_ENV = (process.env.PAGBANK_ENV || "sandbox").toLowerCase();
+const PAGBANK_BASE_URL =
+  PAGBANK_ENV === "production"
+    ? "https://api.pagseguro.com"
+    : "https://sandbox.api.pagseguro.com";
 
 // === 1. ESTADO ONLINE, CHAT GLOBAL E AMIGOS ===
-const rooms = new Map(); // code -> { code, players: { w, b } }
-const usersBySocket = new Map(); // socketId -> { tag, name }
-const socketByTag = new Map(); // tag (UPPER) -> socketId
-const chatHistory = []; // últimas 40 mensagens globais
+const rooms = new Map();
+const usersBySocket = new Map();
+const socketByTag = new Map();
+const chatHistory = [];
 let waitingSocketId = null;
 
 function generateRoomCode() {
@@ -65,7 +72,6 @@ io.on("connection", (socket) => {
   socket.emit("global_chat_history", chatHistory);
   socket.emit("online_tags_update", Array.from(socketByTag.keys()));
 
-  // Identidade do jogador (ex.: "Carlos#4821")
   socket.on("register_profile", ({ tag, name }) => {
     const cleanTag = String(tag || "").trim().toUpperCase().slice(0, 22);
     const cleanName = String(name || "Jogador").trim().slice(0, 16) || "Jogador";
@@ -80,9 +86,11 @@ io.on("connection", (socket) => {
     broadcastOnlineTags();
   });
 
-  // Chat Global
   socket.on("global_chat_send", ({ text }) => {
-    const user = usersBySocket.get(socket.id) || { tag: `JOGADOR#${socket.id.slice(0, 4).toUpperCase()}`, name: "Jogador" };
+    const user = usersBySocket.get(socket.id) || {
+      tag: `JOGADOR#${socket.id.slice(0, 4).toUpperCase()}`,
+      name: "Jogador"
+    };
     const cleanText = String(text || "").trim().slice(0, 200);
     if (!cleanText) return;
 
@@ -91,14 +99,17 @@ io.on("connection", (socket) => {
       tag: user.tag,
       name: user.name,
       text: cleanText,
-      time: new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })
+      time: new Date().toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+        timeZone: "America/Sao_Paulo"
+      })
     };
     chatHistory.push(msg);
     if (chatHistory.length > 40) chatHistory.shift();
     io.emit("global_chat_msg", msg);
   });
 
-  // Convite direto para amigo online
   socket.on("challenge_friend", ({ targetTag }) => {
     const cleanTarget = String(targetTag || "").trim().toUpperCase();
     const targetSocketId = socketByTag.get(cleanTarget);
@@ -122,7 +133,6 @@ io.on("connection", (socket) => {
     broadcastStats();
   });
 
-  // Salas & Fila Rápida
   socket.on("create_room", () => {
     cleanupSocketRoom(socket.id);
     const code = generateRoomCode();
@@ -226,90 +236,170 @@ io.on("connection", (socket) => {
   });
 });
 
-// === 2. PAGAMENTOS PIX (MERCADO PAGO) ===
+// === 2. PAGAMENTOS PIX (PAGBANK / PAGSEGURO) ===
 const PACKS = {
-  pack_s: { coins: 200, amount: 4.9, title: "Punhado de Moedas (+200)" },
-  pack_m: { coins: 600, amount: 9.9, title: "Bolsa de Moedas (+600)" },
-  pack_l: { coins: 1500, amount: 19.9, title: "Baú do Mestre (+1500)" }
+  pack_s: { coins: 200, amountCents: 490, title: "Punhado de Moedas (+200)" },
+  pack_m: { coins: 600, amountCents: 990, title: "Bolsa de Moedas (+600)" },
+  pack_l: { coins: 1500, amountCents: 1990, title: "Baú do Mestre (+1500)" }
 };
 
+// Em produção real, troque o Map por um banco de dados (ex.: PostgreSQL/SQLite)
 const orders = new Map();
 
+// 2.1 Criar pedido com QR Code Pix no PagBank
 app.post("/api/pix/create", async (req, res) => {
   try {
-    const { packId, payerEmail } = req.body || {};
+    const { packId, payerName, payerEmail, payerCpf } = req.body || {};
     const pack = PACKS[packId];
-    if (!pack) return res.status(400).json({ error: "Pacote inválido." });
-    if (!MP_ACCESS_TOKEN) {
-      return res.status(500).json({ error: "Configure MP_ACCESS_TOKEN no servidor." });
+    if (!pack) {
+      return res.status(400).json({ error: "Pacote inválido." });
     }
+    if (!PAGBANK_TOKEN) {
+      return res.status(500).json({ error: "Configure PAGBANK_TOKEN no Render." });
+    }
+
+    const cleanCpf = String(payerCpf || "").replace(/\D/g, "");
+    if (cleanCpf.length !== 11 && cleanCpf.length !== 14) {
+      return res.status(400).json({ error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." });
+    }
+
     const orderId = crypto.randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString(); // 30 min
+
     const payload = {
-      transaction_amount: pack.amount,
-      description: `Damas Brasileiras - ${pack.title}`,
-      payment_method_id: "pix",
-      external_reference: orderId,
-      notification_url: PUBLIC_BASE_URL ? `${PUBLIC_BASE_URL}/api/pix/webhook` : undefined,
-      payer: { email: payerEmail || "jogador@exemplo.com" }
+      reference_id: orderId,
+      customer: {
+        name: String(payerName || "Jogador Damas").trim().slice(0, 60),
+        email: String(payerEmail || "jogador@exemplo.com").trim(),
+        tax_id: cleanCpf
+      },
+      items: [
+        {
+          reference_id: packId,
+          name: pack.title,
+          quantity: 1,
+          unit_amount: pack.amountCents
+        }
+      ],
+      charges: [
+        {
+          reference_id: orderId,
+          description: `Damas Brasileiras - ${pack.title}`,
+          amount: {
+            value: pack.amountCents,
+            currency: "BRL"
+          },
+          payment_method: {
+            type: "PIX",
+            pix: {
+              expiration_date: expiresAt
+            }
+          }
+        }
+      ],
+      notification_urls: PUBLIC_BASE_URL ? [`${PUBLIC_BASE_URL}/api/pix/webhook`] : undefined
     };
-    const mpRes = await fetch("https://api.mercadopago.com/v1/payments", {
+
+    const pbRes = await fetch(`${PAGBANK_BASE_URL}/orders`, {
       method: "POST",
       headers: {
-        Authorization: `Bearer ${MP_ACCESS_TOKEN}`,
-        "Content-Type": "application/json",
-        "X-Idempotency-Key": orderId
+        Authorization: `Bearer ${PAGBANK_TOKEN}`,
+        Accept: "application/json",
+        "Content-Type": "application/json"
       },
       body: JSON.stringify(payload)
     });
-    const data = await mpRes.json();
-    if (!mpRes.ok) return res.status(502).json({ error: "Falha ao gerar cobrança Pix.", detail: data.message });
-    const txData = data.point_of_interaction?.transaction_data || {};
-    orders.set(orderId, { orderId, paymentId: String(data.id), packId, coins: pack.coins, status: data.status || "pending" });
+
+    const data = await pbRes.json();
+    if (!pbRes.ok) {
+      console.error("Erro PagBank:", data);
+      return res.status(502).json({
+        error: "Falha ao gerar cobrança Pix no PagBank.",
+        detail: data.error_messages || data
+      });
+    }
+
+    const charge = data.charges?.[0] || {};
+    const links = Array.isArray(charge.links) ? charge.links : [];
+    const qrPngLink = links.find((l) => l.rel === "QRCODE.PNG")?.href || "";
+    const qrBase64Link = links.find((l) => l.rel === "QRCODE.BASE64")?.href || "";
+    const qrCodeText = charge.qr_code?.text || "";
+
+    orders.set(orderId, {
+      orderId,
+      pagbankOrderId: data.id || "",
+      packId,
+      coins: pack.coins,
+      status: charge.status || "WAITING"
+    });
+
     return res.json({
       orderId,
-      paymentId: String(data.id),
-      status: data.status,
+      pagbankOrderId: data.id || "",
+      status: charge.status || "WAITING",
       coins: pack.coins,
-      amount: pack.amount,
-      qrCode: txData.qr_code || "",
-      qrCodeBase64: txData.qr_code_base64 || ""
+      amount: pack.amountCents / 100,
+      qrCode: qrCodeText,
+      qrPngUrl: qrPngLink,
+      qrBase64Url: qrBase64Link,
+      expirationDate: expiresAt
     });
   } catch (err) {
-    console.error(err);
-    return res.status(500).json({ error: "Erro interno ao criar Pix." });
+    console.error("Erro ao criar Pix PagBank:", err);
+    return res.status(500).json({ error: "Erro interno ao criar cobrança Pix." });
   }
 });
 
+// 2.2 Consultar status de um pedido
 app.get("/api/pix/status/:orderId", (req, res) => {
   const order = orders.get(req.params.orderId);
   if (!order) return res.status(404).json({ error: "Pedido não encontrado." });
-  return res.json({ orderId: order.orderId, status: order.status, approved: order.status === "approved", coins: order.coins });
+  return res.json({
+    orderId: order.orderId,
+    status: order.status,
+    approved: order.status === "PAID",
+    coins: order.coins
+  });
 });
 
+// 2.3 Webhook chamado automaticamente pelo PagBank quando o Pix é pago
 app.post("/api/pix/webhook", async (req, res) => {
   try {
-    const paymentId = req.body?.data?.id || req.query?.["data.id"];
-    if (paymentId && MP_ACCESS_TOKEN) {
-      const checkRes = await fetch(`https://api.mercadopago.com/v1/payments/${paymentId}`, {
-        headers: { Authorization: `Bearer ${MP_ACCESS_TOKEN}` }
+    const body = req.body || {};
+    const orderId = body.reference_id || body.charges?.[0]?.reference_id;
+    const chargeStatus = body.charges?.[0]?.status;
+
+    if (orderId && orders.has(orderId) && chargeStatus) {
+      const order = orders.get(orderId);
+      order.status = chargeStatus;
+      orders.set(orderId, order);
+    } else if (body.id && PAGBANK_TOKEN) {
+      // Consulta ativa no PagBank para confirmar o status real do pedido
+      const checkRes = await fetch(`${PAGBANK_BASE_URL}/orders/${body.id}`, {
+        headers: {
+          Authorization: `Bearer ${PAGBANK_TOKEN}`,
+          Accept: "application/json"
+        }
       });
       if (checkRes.ok) {
-        const payment = await checkRes.json();
-        const orderId = payment.external_reference;
-        if (orderId && orders.has(orderId)) {
-          const order = orders.get(orderId);
-          order.status = payment.status;
-          orders.set(orderId, order);
+        const remote = await checkRes.json();
+        const ref = remote.reference_id;
+        const st = remote.charges?.[0]?.status;
+        if (ref && orders.has(ref) && st) {
+          const order = orders.get(ref);
+          order.status = st;
+          orders.set(ref, order);
         }
       }
     }
+
     return res.sendStatus(200);
   } catch (err) {
-    console.error("Erro webhook:", err);
+    console.error("Erro webhook PagBank:", err);
     return res.sendStatus(500);
   }
 });
 
 server.listen(PORT, () => {
-  console.log(`Damas Brasileiras Online (Chat + Amigos) rodando em http://localhost:${PORT}`);
+  console.log(`Damas Brasileiras Online + PagBank Pix (${PAGBANK_ENV}) na porta ${PORT}`);
 });
