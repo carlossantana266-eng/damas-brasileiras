@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>Damas Brasileiras — Edição Oficial</title>
+  <title>Damas Brasileiras — Online</title>
+  <script src="/socket.io/socket.io.js"></script>
   <meta name="theme-color" content="#14110f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23291d14'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23facc15' stroke='%23fef08a' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='26' fill='%23291d14'%3E♛%3C/text%3E%3C/svg%3E" />
   <style>
@@ -913,6 +914,62 @@
       margin-top: 8px;
     }
 
+    .online-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 800;
+      color: #86efac;
+      background: rgba(34, 197, 94, 0.14);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      margin-bottom: 8px;
+    }
+
+    .online-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #22c55e;
+      box-shadow: 0 0 8px #22c55e;
+    }
+
+    .room-code-box {
+      font-size: 30px;
+      font-weight: 900;
+      letter-spacing: 0.22em;
+      color: #fef08a;
+      background: rgba(12, 10, 9, 0.72);
+      border: 1px dashed rgba(250, 204, 21, 0.5);
+      border-radius: 14px;
+      padding: 12px;
+      margin: 10px 0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .join-row {
+      display: flex;
+      gap: 6px;
+      margin-top: 10px;
+    }
+
+    .join-input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(12, 10, 9, 0.78);
+      color: var(--text);
+      font-size: 15px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.15em;
+      text-align: center;
+    }
+
     @media (max-width: 480px) {
       .app { padding: 8px; gap: 8px; }
       .board-wrap { padding: 6px; border-radius: 14px; }
@@ -935,7 +992,8 @@
       <div class="controls-row">
         <div class="seg" role="group" aria-label="Modo de jogo">
           <button id="modeAiBtn" class="active" type="button">vs IA</button>
-          <button id="mode2pBtn" type="button">2 Jogadores</button>
+          <button id="mode2pBtn" type="button">2 Jog.</button>
+          <button id="modeOnlineBtn" type="button">🌐 Online</button>
         </div>
         <div class="seg" id="diffGroup" role="group" aria-label="Dificuldade">
           <button id="diffEasyBtn" type="button">Fácil</button>
@@ -986,12 +1044,47 @@
           <p style="font-size:13px; margin-bottom:16px;">
             Edição oficial 8×8 com Lei da Maioria, Dama voadora, IA em 3 níveis, sistema de Rank e Loja de temas.
           </p>
-          <button class="primary-btn" id="quickAiBtn" type="button">▶ Jogar contra a IA</button>
+          <button class="primary-btn" id="quickOnlineBtn" type="button">🌐 Jogar Online (Pessoas Reais)</button>
           <div class="welcome-grid">
+            <button class="secondary-btn" id="quickAiBtn" type="button" style="margin-top:0;">🤖 vs IA</button>
             <button class="secondary-btn" id="quick2pBtn" type="button" style="margin-top:0;">👥 2 Jogadores</button>
-            <button class="secondary-btn" id="quickShopBtn" type="button" style="margin-top:0;">🛒 Loja</button>
           </div>
-          <button class="secondary-btn" id="quickRankBtn" type="button">🏆 Meu Rank</button>
+          <div class="welcome-grid">
+            <button class="secondary-btn" id="quickShopBtn" type="button" style="margin-top:0;">🛒 Loja</button>
+            <button class="secondary-btn" id="quickRankBtn" type="button" style="margin-top:0;">🏆 Rank</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="overlay hidden" id="onlineOverlay">
+        <div class="modal" style="max-width: 360px;">
+          <div class="online-pill"><span class="online-dot"></span> <span id="onlineCountText">Conectando...</span></div>
+          <h2 style="font-size:22px; margin-bottom:4px;">Jogar Online</h2>
+          <p id="onlineStatusText" style="font-size:13px; margin-bottom:12px;">
+            Desafie um amigo com código de sala ou entre na fila rápida.
+          </p>
+
+          <div id="onlineLobbyActions">
+            <button class="primary-btn" id="quickMatchBtn" type="button">⚡ Partida Rápida</button>
+            <button class="secondary-btn" id="createRoomBtn" type="button">🏠 Criar Sala Privada</button>
+
+            <div class="join-row">
+              <input type="text" class="join-input" id="joinCodeInput" maxlength="4" placeholder="CÓDIGO" aria-label="Código da sala" />
+              <button class="pix-copy-btn" id="joinRoomBtn" type="button" style="background:#eab308; color:#1c1917; padding:0 16px;">Entrar</button>
+            </div>
+          </div>
+
+          <div id="onlineWaitingBox" class="hidden">
+            <div class="room-code-box" id="roomCodeDisplay">----</div>
+            <p style="font-size:12px; margin-bottom:10px;" id="waitingSubText">Aguardando outro jogador entrar...</p>
+            <div id="roomShareActions" class="welcome-grid" style="margin-bottom:8px;">
+              <button class="secondary-btn" id="copyRoomCodeBtn" type="button" style="margin-top:0;">📋 Copiar</button>
+              <button class="secondary-btn" id="shareWhatsBtn" type="button" style="margin-top:0;">💬 WhatsApp</button>
+            </div>
+            <button class="secondary-btn" id="cancelOnlineWaitBtn" type="button">Cancelar</button>
+          </div>
+
+          <button class="secondary-btn" id="closeOnlineBtn" type="button">Voltar</button>
         </div>
       </div>
 
@@ -1172,6 +1265,24 @@
 
       const modeAiBtn = document.getElementById("modeAiBtn");
       const mode2pBtn = document.getElementById("mode2pBtn");
+      const modeOnlineBtn = document.getElementById("modeOnlineBtn");
+      const quickOnlineBtn = document.getElementById("quickOnlineBtn");
+      const onlineOverlay = document.getElementById("onlineOverlay");
+      const onlineCountText = document.getElementById("onlineCountText");
+      const onlineStatusText = document.getElementById("onlineStatusText");
+      const onlineLobbyActions = document.getElementById("onlineLobbyActions");
+      const onlineWaitingBox = document.getElementById("onlineWaitingBox");
+      const roomCodeDisplay = document.getElementById("roomCodeDisplay");
+      const waitingSubText = document.getElementById("waitingSubText");
+      const roomShareActions = document.getElementById("roomShareActions");
+      const quickMatchBtn = document.getElementById("quickMatchBtn");
+      const createRoomBtn = document.getElementById("createRoomBtn");
+      const joinCodeInput = document.getElementById("joinCodeInput");
+      const joinRoomBtn = document.getElementById("joinRoomBtn");
+      const copyRoomCodeBtn = document.getElementById("copyRoomCodeBtn");
+      const shareWhatsBtn = document.getElementById("shareWhatsBtn");
+      const cancelOnlineWaitBtn = document.getElementById("cancelOnlineWaitBtn");
+      const closeOnlineBtn = document.getElementById("closeOnlineBtn");
       const diffGroup = document.getElementById("diffGroup");
       const diffEasyBtn = document.getElementById("diffEasyBtn");
       const diffMedBtn = document.getElementById("diffMedBtn");
@@ -1368,31 +1479,35 @@
       }
 
       function applyRankResult(winnerColor) {
-        if (mode !== "ai") {
+        if (mode === "2p") {
           return { text: "Modo 2 Jogadores não altera o Rank", cls: "neutral" };
         }
         const prevTier = getTierInfo(rankData.points).tier.name;
-        const diffLabel = difficulty === "hard" ? "Difícil" : difficulty === "medium" ? "Médio" : "Fácil";
-        const won = winnerColor === "w";
+        const isOnline = mode === "online";
+        const myColor = isOnline ? onlineColor : "w";
+        const diffLabel = isOnline
+          ? "Online"
+          : (difficulty === "hard" ? "Difícil" : difficulty === "medium" ? "Médio" : "Fácil");
+        const won = winnerColor === myColor;
         let delta = 0;
 
         if (won) {
-          const base = difficulty === "hard" ? 85 : difficulty === "medium" ? 45 : 20;
-          const remainingWhite = countPieces(board).w;
+          const base = isOnline ? 60 : (difficulty === "hard" ? 85 : difficulty === "medium" ? 45 : 20);
+          const remainingMine = isOnline ? countPieces(board)[myColor] : countPieces(board).w;
           const streakBonus = rankData.streak >= 1 ? 5 : 0;
-          delta = base + remainingWhite * 2 + streakBonus;
+          delta = base + remainingMine * 2 + streakBonus;
           rankData.wins += 1;
           rankData.streak += 1;
           if (rankData.streak > rankData.bestStreak) rankData.bestStreak = rankData.streak;
         } else {
-          const loss = difficulty === "hard" ? -5 : difficulty === "medium" ? -10 : -15;
+          const loss = isOnline ? -10 : (difficulty === "hard" ? -5 : difficulty === "medium" ? -10 : -15);
           delta = Math.max(-rankData.points, loss);
           rankData.losses += 1;
           rankData.streak = 0;
         }
 
         const coinReward = won
-          ? (difficulty === "hard" ? 75 : difficulty === "medium" ? 45 : 25)
+          ? (isOnline ? 60 : (difficulty === "hard" ? 75 : difficulty === "medium" ? 45 : 25))
           : 10;
         storeData.coins += coinReward;
         saveStoreData();
@@ -1834,7 +1949,11 @@
       // === 3. ESTADO DO JOGO ===
       // Cores: "w" (Brancas - baixo, sobem) | "b" (Pretas - topo, descem)
       // Peça: { color: "w" | "b", king: boolean } | null
-      let mode = "ai"; // "ai" | "2p"
+      let mode = "ai"; // "ai" | "2p" | "online"
+      let socket = null;
+      let onlineRoomCode = null;
+      let onlineColor = null; // "w" | "b"
+      let onlineConnected = false;
       let difficulty = "medium"; // "easy" | "medium" | "hard"
       let board = [];
       let turn = "w";
@@ -2257,6 +2376,7 @@
       function handleSquareClick(r, c) {
         if (gameOver) return;
         if (mode === "ai" && turn === "b") return;
+        if (mode === "online" && turn !== onlineColor) return;
         if ((r + c) % 2 === 0) return;
 
         // Verifica se clicou em um destino válido da peça selecionada
@@ -2279,6 +2399,12 @@
               .map((s) => ({ from: { r, c }, steps: s.steps.slice(1) }));
 
             if (remaining.length > 0) {
+              if (mode === "online" && socket && onlineRoomCode) {
+                socket.emit("make_move", {
+                  code: onlineRoomCode,
+                  move: { from: prevPos, to: { r, c }, captured: target.captured, turnEnds: false, promoted: false }
+                });
+              }
               lockedPiece = { r, c };
               selected = { r, c };
               legalSequences = remaining;
@@ -2291,13 +2417,22 @@
             playSound("move");
           }
 
+          let promoted = false;
           if (!piece.king) {
             if ((piece.color === "w" && r === 0) || (piece.color === "b" && r === 7)) {
               piece.king = true;
+              promoted = true;
               halfMoveClock = 0;
               playSound("king");
               showToast("Dama promovida! ♛");
             }
+          }
+
+          if (mode === "online" && socket && onlineRoomCode) {
+            socket.emit("make_move", {
+              code: onlineRoomCode,
+              move: { from: prevPos, to: { r, c }, captured: target.captured, turnEnds: true, promoted }
+            });
           }
 
           endTurn();
@@ -2332,7 +2467,7 @@
         whiteCountEl.textContent = String(counts.w);
         blackCountEl.textContent = String(counts.b);
         halfMoveInfo.textContent = `Sem captura: ${halfMoveClock}/40`;
-        undoBtn.disabled = gameOver || undoStack.length === 0 || Boolean(lockedPiece) || (mode === "ai" && turn === "b");
+        undoBtn.disabled = gameOver || mode === "online" || undoStack.length === 0 || Boolean(lockedPiece) || (mode === "ai" && turn === "b");
         undoBtn.style.opacity = undoBtn.disabled ? "0.45" : "1";
 
         turnSwatch.className = `turn-swatch ${turn === "w" ? "white" : "black"}`;
@@ -2340,6 +2475,10 @@
           turnText.textContent = "Partida encerrada";
         } else if (mode === "ai" && turn === "b") {
           turnText.textContent = "IA pensando...";
+        } else if (mode === "online") {
+          turnText.textContent = turn === onlineColor
+            ? `Sua vez (${onlineColor === "w" ? "Brancas" : "Pretas"})`
+            : `Vez do oponente • Sala ${onlineRoomCode || ""}`;
         } else {
           turnText.textContent = turn === "w" ? "Vez das Brancas" : "Vez das Pretas";
         }
@@ -2364,9 +2503,12 @@
           legalDestMap.set(`${m.r},${m.c}`, Boolean(m.captured));
         }
 
+        const flipBoard = mode === "online" && onlineColor === "b";
         boardEl.innerHTML = "";
-        for (let r = 0; r < 8; r++) {
-          for (let c = 0; c < 8; c++) {
+        for (let vr = 0; vr < 8; vr++) {
+          for (let vc = 0; vc < 8; vc++) {
+            const r = flipBoard ? 7 - vr : vr;
+            const c = flipBoard ? 7 - vc : vc;
             const isDark = (r + c) % 2 === 1;
             const sq = document.createElement("div");
             sq.className = `sq ${isDark ? "dark" : "light"}`;
@@ -2414,13 +2556,13 @@
               sq.appendChild(pEl);
             }
 
-            if (c === 0) {
+            if (vc === 0) {
               const rLbl = document.createElement("span");
               rLbl.className = "coord-row";
               rLbl.textContent = String(8 - r);
               sq.appendChild(rLbl);
             }
-            if (r === 7) {
+            if (vr === 7) {
               const cLbl = document.createElement("span");
               cLbl.className = "coord-col";
               cLbl.textContent = String.fromCharCode(97 + c);
@@ -2454,18 +2596,18 @@
       }
 
       modeAiBtn.addEventListener("click", () => {
+        if (mode === "online" && socket) socket.emit("leave_room");
         mode = "ai";
-        modeAiBtn.classList.add("active");
-        mode2pBtn.classList.remove("active");
-        diffGroup.style.display = "inline-flex";
+        onlineRoomCode = null;
+        syncModeButtons();
         startNewGame();
       });
 
       mode2pBtn.addEventListener("click", () => {
+        if (mode === "online" && socket) socket.emit("leave_room");
         mode = "2p";
-        mode2pBtn.classList.add("active");
-        modeAiBtn.classList.remove("active");
-        diffGroup.style.display = "none";
+        onlineRoomCode = null;
+        syncModeButtons();
         startNewGame();
       });
 
@@ -2561,22 +2703,244 @@
         render();
       });
 
+      function syncModeButtons() {
+        modeAiBtn.classList.toggle("active", mode === "ai");
+        mode2pBtn.classList.toggle("active", mode === "2p");
+        modeOnlineBtn.classList.toggle("active", mode === "online");
+        diffGroup.style.display = mode === "ai" ? "inline-flex" : "none";
+      }
+
+      function resetOnlineLobbyView() {
+        onlineLobbyActions.classList.remove("hidden");
+        onlineWaitingBox.classList.add("hidden");
+        roomShareActions.classList.remove("hidden");
+        onlineStatusText.textContent = "Desafie um amigo com código de sala ou entre na fila rápida.";
+      }
+
+      function initSocket() {
+        if (socket) return socket;
+        if (typeof io !== "function") {
+          onlineCountText.textContent = "Servidor offline";
+          onlineStatusText.textContent = "O modo online precisa rodar pelo link publicado no Render.";
+          return null;
+        }
+        socket = io();
+
+        socket.on("connect", () => {
+          onlineConnected = true;
+          onlineCountText.textContent = "Conectado ao servidor";
+        });
+
+        socket.on("disconnect", () => {
+          onlineConnected = false;
+          onlineCountText.textContent = "Desconectado";
+        });
+
+        socket.on("online_stats", (stats) => {
+          const n = stats?.onlineCount || 1;
+          onlineCountText.textContent = `${n} online agora`;
+        });
+
+        socket.on("room_created", ({ code, color }) => {
+          onlineRoomCode = code;
+          onlineColor = color;
+          roomCodeDisplay.textContent = code;
+          waitingSubText.textContent = "Mande este código para seu amigo entrar como Pretas!";
+          roomShareActions.classList.remove("hidden");
+          onlineLobbyActions.classList.add("hidden");
+          onlineWaitingBox.classList.remove("hidden");
+        });
+
+        socket.on("queue_waiting", () => {
+          roomCodeDisplay.textContent = "BUSCANDO";
+          waitingSubText.textContent = "Procurando outro jogador online...";
+          roomShareActions.classList.add("hidden");
+          onlineLobbyActions.classList.add("hidden");
+          onlineWaitingBox.classList.remove("hidden");
+        });
+
+        socket.on("room_error", ({ message }) => {
+          showToast(message || "Erro na sala.");
+        });
+
+        socket.on("match_start", ({ code, color }) => {
+          onlineRoomCode = code;
+          onlineColor = color;
+          mode = "online";
+          syncModeButtons();
+          onlineOverlay.classList.add("hidden");
+          welcomeOverlay.classList.add("hidden");
+          startNewGame();
+          showToast(`Partida iniciada! Você joga com as ${color === "w" ? "Brancas" : "Pretas"}.`);
+        });
+
+        socket.on("opponent_move", ({ move }) => {
+          if (!move) return;
+          const p = board[move.from.r][move.from.c];
+          if (!p) return;
+          board[move.from.r][move.from.c] = null;
+          board[move.to.r][move.to.c] = p;
+          lastMove = { from: move.from, to: move.to };
+
+          if (move.captured) {
+            board[move.captured.r][move.captured.c] = null;
+            halfMoveClock = 0;
+            playSound("capture");
+          } else {
+            halfMoveClock += 1;
+            playSound("move");
+          }
+
+          if (move.promoted) {
+            p.king = true;
+            halfMoveClock = 0;
+            playSound("king");
+            showToast("Oponente promoveu uma Dama!");
+          }
+
+          if (move.turnEnds) {
+            endTurn();
+          } else {
+            render();
+          }
+        });
+
+        socket.on("opponent_resigned", () => {
+          if (mode === "online" && !gameOver) {
+            finishGame(onlineColor, "O oponente desistiu da partida!");
+          }
+        });
+
+        socket.on("opponent_left", () => {
+          if (mode === "online" && !gameOver) {
+            showToast("Oponente saiu da sala.");
+            finishGame(onlineColor, "O oponente desconectou da sala.");
+          }
+        });
+
+        socket.on("draw_offered", () => {
+          if (mode === "online" && !gameOver) {
+            showToast("Oponente ofereceu empate! Clique em Empate para aceitar.");
+          }
+        });
+
+        socket.on("draw_accepted", () => {
+          if (mode === "online" && !gameOver) {
+            finishGame("draw", "Empate aceito pelos dois jogadores.");
+          }
+        });
+
+        socket.on("rematch_offered", () => {
+          showToast("Oponente pediu revanche! Clique em Jogar Novamente.");
+        });
+
+        socket.on("rematch_start", () => {
+          endOverlay.classList.add("hidden");
+          startNewGame();
+          showToast("Revanche iniciada!");
+        });
+
+        return socket;
+      }
+
+      function openOnlineLobby() {
+        welcomeOverlay.classList.add("hidden");
+        resetOnlineLobbyView();
+        onlineOverlay.classList.remove("hidden");
+        initSocket();
+      }
+
+      modeOnlineBtn.addEventListener("click", openOnlineLobby);
+      quickOnlineBtn.addEventListener("click", openOnlineLobby);
+
+      closeOnlineBtn.addEventListener("click", () => {
+        if (socket) socket.emit("cancel_queue");
+        onlineOverlay.classList.add("hidden");
+      });
+
+      quickMatchBtn.addEventListener("click", () => {
+        const s = initSocket();
+        if (!s) return showToast("Abra pelo link do Render para jogar online.");
+        s.emit("quick_match");
+      });
+
+      createRoomBtn.addEventListener("click", () => {
+        const s = initSocket();
+        if (!s) return showToast("Abra pelo link do Render para jogar online.");
+        s.emit("create_room");
+      });
+
+      joinRoomBtn.addEventListener("click", () => {
+        const s = initSocket();
+        if (!s) return showToast("Abra pelo link do Render para jogar online.");
+        const code = joinCodeInput.value.trim().toUpperCase();
+        if (code.length < 4) return showToast("Digite o código de 4 letras.");
+        s.emit("join_room", { code });
+      });
+
+      copyRoomCodeBtn.addEventListener("click", () => {
+        if (!onlineRoomCode) return;
+        const msg = `Vamos jogar Damas Brasileiras Online! Entre em ${window.location.origin} e use o código da sala: ${onlineRoomCode}`;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(msg).then(() => showToast("Convite copiado!")).catch(() => showToast(`Código: ${onlineRoomCode}`));
+        } else {
+          showToast(`Código: ${onlineRoomCode}`);
+        }
+      });
+
+      shareWhatsBtn.addEventListener("click", () => {
+        if (!onlineRoomCode) return;
+        const msg = encodeURIComponent(`Vamos jogar Damas Brasileiras Online! Abra ${window.location.origin} e digite o código: ${onlineRoomCode}`);
+        window.open(`https://wa.me/?text=${msg}`, "_blank", "noopener");
+      });
+
+      cancelOnlineWaitBtn.addEventListener("click", () => {
+        if (socket) {
+          socket.emit("cancel_queue");
+          socket.emit("leave_room");
+        }
+        onlineRoomCode = null;
+        resetOnlineLobbyView();
+      });
+
       offerDrawBtn.addEventListener("click", () => {
         if (gameOver) return;
+        if (mode === "online" && socket && onlineRoomCode) {
+          socket.emit("offer_draw", { code: onlineRoomCode });
+          socket.emit("accept_draw", { code: onlineRoomCode });
+          return;
+        }
         finishGame("draw", "Partida encerrada em empate por acordo.");
       });
 
       resignBtn.addEventListener("click", () => {
         if (gameOver) return;
+        if (mode === "online" && socket && onlineRoomCode) {
+          socket.emit("resign_match", { code: onlineRoomCode });
+          finishGame(onlineColor === "w" ? "b" : "w", "Você desistiu da partida online.");
+          return;
+        }
         const winner = turn === "w" ? "b" : "w";
         finishGame(winner, turn === "w" ? "As Brancas desistiram da partida." : "As Pretas desistiram da partida.");
       });
 
       resetBtn.addEventListener("click", () => {
         welcomeOverlay.classList.add("hidden");
+        if (mode === "online") {
+          openOnlineLobby();
+          return;
+        }
         startNewGame();
       });
-      playAgainBtn.addEventListener("click", startNewGame);
+
+      playAgainBtn.addEventListener("click", () => {
+        if (mode === "online" && socket && onlineRoomCode) {
+          socket.emit("request_rematch", { code: onlineRoomCode });
+          socket.emit("accept_rematch", { code: onlineRoomCode });
+          return;
+        }
+        startNewGame();
+      });
 
       function openShopModal(tab) {
         if (tab) activeShopTab = tab;
