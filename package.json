@@ -1,7 +1,7 @@
 {
   "name": "damas-brasileiras-online",
-  "version": "2.1.0",
-  "description": "Damas Brasileiras Online com Socket.IO, Chat Global, Amigos Online e webhook Pix.",
+  "version": "2.2.0",
+  "description": "Damas Brasileiras Online com Socket.IO, Chat Global, Amigos, Pix PagBank e PostgreSQL.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
@@ -9,6 +9,7 @@
   "dependencies": {
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
+    "pg": "^8.12.0",
     "socket.io": "^4.7.5"
   }
 }
