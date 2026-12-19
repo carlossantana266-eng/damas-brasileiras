@@ -64,7 +64,7 @@ app.get(["/", "/index.html"], (_req, res) => {
         try {
           btn.textContent = "π ...";
           await window.Pi.init({ version: "2.0" });
-          var r = await window.Pi.authenticate(["username"], function(){});
+          var r = await window.Pi.authenticate(["username", "payments"]:, function(){});
           if (!r || !r.accessToken) { alert("Sem accessToken do Pi."); btn.textContent = "π Entrar"; return; }
           var resp = await fetch("/api/pi/auth", {
             method: "POST",
@@ -75,6 +75,54 @@ app.get(["/", "/index.html"], (_req, res) => {
           var d = await resp.json().catch(function(){ return {}; });
           if (!resp.ok || !d.user) { alert("Servidor recusou (" + resp.status + "): " + (d.error || "")); btn.textContent = "π Entrar"; return; }
           btn.textContent = "π @" + d.user.username;
+                    if (!document.getElementById("piBuyBtn")) {
+            var buyBtn = document.createElement("button");
+            buyBtn.id = "piBuyBtn";
+            buyBtn.type = "button";
+            buyBtn.className = "icon-btn";
+            buyBtn.textContent = "π +Moedas";
+            buyBtn.style.cssText = "border-color:rgba(168,85,247,0.6);background:rgba(126,34,206,0.28);color:#f3e8ff;font-weight:800;";
+            buyBtn.onclick = function() {
+              var choice = prompt("Escolha o pacote com Pi:\n1 - +200 moedas (1 Pi)\n2 - +600 moedas (2.5 Pi)\n3 - +1500 moedas (5 Pi)", "1");
+              var packs = {
+                "1": { id: "pi_s", amount: 1, coins: 200, memo: "Damas Brasileiras +200 moedas" },
+                "2": { id: "pi_m", amount: 2.5, coins: 600, memo: "Damas Brasileiras +600 moedas" },
+                "3": { id: "pi_l", amount: 5, coins: 1500, memo: "Damas Brasileiras +1500 moedas" }
+              };
+              var p = packs[choice];
+              if (!p) return;
+              window.Pi.createPayment(
+                { amount: p.amount, memo: p.memo, metadata: { packId: p.id, coins: p.coins } },
+                {
+                  onReadyForServerApproval: function(paymentId) {
+                    fetch("/api/pi/payments/approve", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ paymentId: paymentId })
+                    });
+                  },
+                  onReadyForServerCompletion: function(paymentId, txid) {
+                    fetch("/api/pi/payments/complete", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      credentials: "include",
+                      body: JSON.stringify({ paymentId: paymentId, txid: txid, packId: p.id })
+                    }).then(function(rr){ return rr.json(); }).then(function(dd){
+                      if (dd && dd.ok) {
+                        var cv = document.getElementById("coinVal");
+                        if (cv) cv.textContent = String((Number(cv.textContent) || 0) + p.coins);
+                        alert("Pagamento aprovado! +" + p.coins + " moedas adicionadas!");
+                      }
+                    });
+                  },
+                  onCancel: function() {},
+                  onError: function(err) { alert("Erro Pi: " + (err && err.message ? err.message : err)); }
+                }
+              );
+            };
+            btn.parentNode.insertBefore(buyBtn, btn.nextSibling);
+          }
+
         } catch (err) {
           alert("Erro Pi: " + (err && err.message ? err.message : String(err)));
           btn.textContent = "π Entrar";
