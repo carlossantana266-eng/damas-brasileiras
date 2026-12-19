@@ -184,6 +184,8 @@ function getAuthenticatedPiUser(req) {
 // Ignora qualquer uid ou username enviado pelo navegador.
 app.post("/api/pi/auth", async (req, res) => {
   try {
+        console.log("Recebido /api/pi/auth");
+
     const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
     if (!accessToken) {
       return res.status(400).json({ error: "accessToken é obrigatório." });
