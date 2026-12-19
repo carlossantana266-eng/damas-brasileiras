@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Damas Brasileiras — Online</title>
   <script src="/socket.io/socket.io.js"></script>
+  <script src="https://sdk.minepi.com/pi-sdk.js"></script>
   <meta name="theme-color" content="#14110f" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23291d14'/%3E%3Ccircle cx='32' cy='32' r='22' fill='%23facc15' stroke='%23fef08a' stroke-width='4'/%3E%3Ctext x='32' y='41' text-anchor='middle' font-size='26' fill='%23291d14'%3E♛%3C/text%3E%3C/svg%3E" />
   <style>
@@ -1082,6 +1083,7 @@
           <button id="diffMedBtn" class="active" type="button">Médio</button>
           <button id="diffHardBtn" type="button">Difícil</button>
         </div>
+        <button id="piAuthBtn" class="icon-btn" type="button" title="Entrar com Pi Network" style="border-color:rgba(168,85,247,0.5);background:rgba(126,34,206,0.2);color:#e9d5ff;font-weight:800;">π Entrar</button>
         <button id="coinChip" class="coin-chip" type="button" title="Abrir Loja">🪙 <span id="coinVal">100</span></button>
         <button id="shopBtn" class="icon-btn" type="button" title="Loja de itens e moedas">🛒 Loja</button>
         <button id="socialBtn" class="icon-btn" type="button" title="Chat Global e Amigos">💬 Chat</button>
@@ -2234,7 +2236,100 @@
         const display = name || cleanTag.split("#")[0] || cleanTag;
         profile.friends.push({ tag: cleanTag, name: display });
         saveProfile();
-        syncProfileUI();
+        // === AUTENTICAÇÃO PI NETWORK (SDK v2.0 + TROCA NO SERVIDOR) ===
+      let piSessionToken = null;
+      let piVerifiedUser = null;
+      const piAuthBtn = document.getElementById("piAuthBtn");
+
+      function updatePiButtonUI() {
+        if (!piAuthBtn) return;
+        if (piVerifiedUser && piVerifiedUser.username) {
+          piAuthBtn.textContent = "π @" + piVerifiedUser.username;
+          piAuthBtn.title = "Conectado via Pi Network (toque para sair)";
+        } else {
+          piAuthBtn.textContent = "π Entrar";
+          piAuthBtn.title = "Entrar com Pi Network";
+        }
+      }
+
+      function onIncompletePaymentFound(payment) {
+        console.log("Pi incomplete payment found:", payment && payment.identifier);
+      }
+
+      async function signInWithPi() {
+        if (!window.Pi) {
+          alert("O SDK do Pi Network ainda não carregou. Abra o jogo no Pi Browser ou tente novamente.");
+          return;
+        }
+        try {
+          if (piAuthBtn) piAuthBtn.textContent = "π ...";
+          await window.Pi.init({ version: "2.0" });
+          const authResult = await window.Pi.authenticate(["username"], onIncompletePaymentFound);
+          const accessToken = authResult && authResult.accessToken;
+          if (!accessToken) {
+            throw new Error("Token de acesso do Pi não recebido.");
+          }
+
+          // Envia APENAS o accessToken ao servidor; uid/username do navegador são ignorados.
+          const resp = await fetch("/api/pi/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ accessToken })
+          });
+          const data = await resp.json();
+          if (!resp.ok || !data.user || !data.user.username) {
+            throw new Error(data.error || "Falha ao validar sessão Pi no servidor.");
+          }
+
+          piSessionToken = data.sessionToken || null;
+          piVerifiedUser = { uid: data.user.uid, username: data.user.username };
+          updatePiButtonUI();
+        } catch (err) {
+          console.error("Erro no login Pi:", err);
+          updatePiButtonUI();
+        }
+      }
+
+      async function signOutPi() {
+        try {
+          const headers = piSessionToken ? { Authorization: "Bearer " + piSessionToken } : {};
+          await fetch("/api/pi/logout", { method: "POST", headers, credentials: "include" });
+        } catch (_e) {}
+        piSessionToken = null;
+        piVerifiedUser = null;
+        updatePiButtonUI();
+      }
+
+      async function checkExistingPiSession() {
+        try {
+          const resp = await fetch("/api/pi/me", { credentials: "include" });
+          if (resp.ok) {
+            const data = await resp.json();
+            if (data.authenticated && data.user && data.user.username) {
+              piVerifiedUser = { uid: data.user.uid, username: data.user.username };
+              updatePiButtonUI();
+              return;
+            }
+          }
+        } catch (_e) {}
+        updatePiButtonUI();
+      }
+
+      if (piAuthBtn) {
+        piAuthBtn.addEventListener("click", () => {
+          if (piVerifiedUser) {
+            if (confirm("Desconectar @" + piVerifiedUser.username + " do Pi Network?")) {
+              signOutPi();
+            }
+          } else {
+            signInWithPi();
+          }
+        });
+      }
+      checkExistingPiSession();
+
+      syncProfileUI();
         renderFriendsList();
         showToast(`Amigo ${display} adicionado!`);
       }
