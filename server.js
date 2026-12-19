@@ -10,96 +10,246 @@ const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: "*" } });
 
-app.use(express.json());
-app.use(express.static(path.join(__dirname)));
-
+// === CONFIGURAÇÕES DE AMBIENTE ===
 const PORT = process.env.PORT || 3000;
-const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").replace(/\/+$/, "");
+const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || "").replace(/\/$/, "");
+const DATABASE_URL = process.env.DATABASE_URL || "";
 
-// === CONFIGURAÇÃO PAGBANK / PAGSEGURO ===
-const PAGBANK_TOKEN = process.env.PAGBANK_TOKEN || "";
+// PagBank / PagSeguro Pix API
 const PAGBANK_ENV = (process.env.PAGBANK_ENV || "sandbox").toLowerCase();
+const PAGBANK_TOKEN = process.env.PAGBANK_TOKEN || "";
 const PAGBANK_BASE_URL =
   PAGBANK_ENV === "production"
     ? "https://api.pagseguro.com"
     : "https://sandbox.api.pagseguro.com";
 
-// === BANCO DE DADOS (PostgreSQL com fallback em memória) ===
-const DATABASE_URL = process.env.DATABASE_URL || "";
-const pool = DATABASE_URL
-  ? new Pool({
-      connectionString: DATABASE_URL,
-      ssl: DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false }
-    })
-  : null;
+// Pi Network App Studio Auth (server-side exchange only)
+const PI_APPSTUDIO_LOGIN_URL =
+  "https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login";
+
+// === CSP E SEGURANÇA PARA PI NETWORK / PINET ===
+app.disable("x-powered-by");
+app.use((_req, res, next) => {
+  // Não definir X-Frame-Options para permitir embed no PiNet iframe
+  res.removeHeader("X-Frame-Options");
+  res.setHeader(
+    "Content-Security-Policy",
+    [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline' https://sdk.minepi.com",
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data: blob: https:",
+      "connect-src 'self' https://socialchain.app",
+      "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com"
+    ].join("; ")
+  );
+  next();
+});
+
+app.use(express.json());
+// Servir arquivos estáticos da raiz (inclui index.html e pi-app-validation.txt sem rota catch-all)
+app.use(express.static(path.join(__dirname)));
+
+// === BANCO DE DADOS POSTGRESQL (com fallback automático em memória) ===
+let dbPool = null;
+let databaseConnected = false;
 const memoryOrders = new Map();
 
 async function initDatabase() {
-  if (!pool) {
-    console.log("Aviso: DATABASE_URL não definida — usando armazenamento temporário em memória.");
+  if (!DATABASE_URL) {
+    console.log("Aviso: DATABASE_URL não definida - usando armazenamento temporário em memória.");
     return;
   }
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS pix_orders (
-      order_id TEXT PRIMARY KEY,
-      pagbank_order_id TEXT,
-      pack_id TEXT NOT NULL,
-      coins INTEGER NOT NULL,
-      status TEXT NOT NULL DEFAULT 'WAITING',
-      created_at TIMESTAMPTZ DEFAULT NOW(),
-      updated_at TIMESTAMPTZ DEFAULT NOW()
-    );
-  `);
-  console.log("Banco PostgreSQL conectado e tabela pix_orders pronta.");
+  try {
+    dbPool = new Pool({
+      connectionString: DATABASE_URL,
+      ssl: DATABASE_URL.includes("localhost") || DATABASE_URL.includes("127.0.0.1")
+        ? false
+        : { rejectUnauthorized: false }
+    });
+    await dbPool.query(`
+      CREATE TABLE IF NOT EXISTS pix_orders (
+        order_id TEXT PRIMARY KEY,
+        pagbank_order_id TEXT,
+        pack_id TEXT NOT NULL,
+        coins INTEGER NOT NULL,
+        amount_cents INTEGER NOT NULL,
+        status TEXT NOT NULL DEFAULT 'WAITING',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    databaseConnected = true;
+    console.log("Banco PostgreSQL conectado e tabela pix_orders pronta.");
+  } catch (err) {
+    console.error("Erro ao conectar ao PostgreSQL (usando fallback em memória):", err.message);
+    databaseConnected = false;
+  }
 }
 
 async function dbSaveOrder(order) {
-  if (!pool) {
-    memoryOrders.set(order.orderId, order);
-    return;
+  memoryOrders.set(order.orderId, order);
+  if (!databaseConnected || !dbPool) return;
+  try {
+    await dbPool.query(
+      `INSERT INTO pix_orders (order_id, pagbank_order_id, pack_id, coins, amount_cents, status)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (order_id) DO UPDATE SET
+         pagbank_order_id = EXCLUDED.pagbank_order_id,
+         status = EXCLUDED.status,
+         updated_at = NOW()`,
+      [order.orderId, order.pagbankOrderId || null, order.packId, order.coins, order.amountCents, order.status]
+    );
+  } catch (err) {
+    console.error("Erro dbSaveOrder:", err.message);
   }
-  await pool.query(
-    `INSERT INTO pix_orders (order_id, pagbank_order_id, pack_id, coins, status)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (order_id) DO UPDATE
-     SET status = EXCLUDED.status, updated_at = NOW();`,
-    [order.orderId, order.pagbankOrderId || "", order.packId, order.coins, order.status]
-  );
 }
 
 async function dbGetOrder(orderId) {
-  if (!pool) {
-    return memoryOrders.get(orderId) || null;
+  if (databaseConnected && dbPool) {
+    try {
+      const r = await dbPool.query(
+        `SELECT order_id, pagbank_order_id, pack_id, coins, amount_cents, status
+         FROM pix_orders WHERE order_id = $1`,
+        [orderId]
+      );
+      if (r.rows.length > 0) {
+        const row = r.rows[0];
+        return {
+          orderId: row.order_id,
+          pagbankOrderId: row.pagbank_order_id,
+          packId: row.pack_id,
+          coins: row.coins,
+          amountCents: row.amount_cents,
+          status: row.status
+        };
+      }
+    } catch (err) {
+      console.error("Erro dbGetOrder:", err.message);
+    }
   }
-  const { rows } = await pool.query(
-    `SELECT order_id, pagbank_order_id, pack_id, coins, status FROM pix_orders WHERE order_id = $1`,
-    [orderId]
-  );
-  if (!rows.length) return null;
-  const r = rows[0];
-  return {
-    orderId: r.order_id,
-    pagbankOrderId: r.pagbank_order_id,
-    packId: r.pack_id,
-    coins: r.coins,
-    status: r.status
-  };
+  return memoryOrders.get(orderId) || null;
 }
 
 async function dbUpdateOrderStatus(orderId, status) {
-  if (!pool) {
-    const o = memoryOrders.get(orderId);
-    if (o) {
-      o.status = status;
-      memoryOrders.set(orderId, o);
-    }
-    return;
+  const existing = memoryOrders.get(orderId);
+  if (existing) {
+    existing.status = status;
+    memoryOrders.set(orderId, existing);
   }
-  await pool.query(
-    `UPDATE pix_orders SET status = $2, updated_at = NOW() WHERE order_id = $1`,
-    [orderId, status]
-  );
+  if (!databaseConnected || !dbPool) return;
+  try {
+    await dbPool.query(
+      `UPDATE pix_orders SET status = $2, updated_at = NOW() WHERE order_id = $1`,
+      [orderId, status]
+    );
+  } catch (err) {
+    console.error("Erro dbUpdateOrderStatus:", err.message);
+  }
 }
+
+// === AUTENTICAÇÃO PI NETWORK (SERVER-SIDE EXCHANGE) ===
+const piSessions = new Map(); // sessionToken -> { uid, username, appStudioSessionToken, createdAt }
+
+function parseCookies(cookieHeader) {
+  const out = {};
+  if (!cookieHeader) return out;
+  for (const part of String(cookieHeader).split(";")) {
+    const idx = part.indexOf("=");
+    if (idx === -1) continue;
+    const k = part.slice(0, idx).trim();
+    const v = part.slice(idx + 1).trim();
+    out[k] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function getAuthenticatedPiUser(req) {
+  const authHeader = req.headers.authorization || "";
+  if (authHeader.startsWith("Bearer ")) {
+    const token = authHeader.slice(7).trim();
+    if (token && piSessions.has(token)) {
+      return { token, ...piSessions.get(token) };
+    }
+  }
+  const cookies = parseCookies(req.headers.cookie);
+  if (cookies.pi_session && piSessions.has(cookies.pi_session)) {
+    return { token: cookies.pi_session, ...piSessions.get(cookies.pi_session) };
+  }
+  return null;
+}
+
+// STEP 2 & 3: Troca o accessToken com o App Studio no servidor.
+// Ignora qualquer uid ou username enviado pelo navegador.
+app.post("/api/pi/auth", async (req, res) => {
+  try {
+    const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
+    if (!accessToken) {
+      return res.status(400).json({ error: "accessToken é obrigatório." });
+    }
+
+    const appStudioRes = await fetch(PI_APPSTUDIO_LOGIN_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accessToken })
+    });
+
+    const data = await appStudioRes.json().catch(() => ({}));
+    if (!appStudioRes.ok || !data?.user?.uid || !data?.user?.username) {
+      console.error("Erro Pi App Studio auth:", appStudioRes.status, data);
+      return res.status(401).json({ error: "Falha ao validar token do Pi Network." });
+    }
+
+    // Somente a identidade retornada pelo App Studio é confiável
+    const verifiedUser = {
+      uid: String(data.user.uid),
+      username: String(data.user.username)
+    };
+    const localSessionToken = crypto.randomBytes(32).toString("hex");
+    piSessions.set(localSessionToken, {
+      uid: verifiedUser.uid,
+      username: verifiedUser.username,
+      appStudioSessionToken: data.sessionToken || null,
+      createdAt: Date.now()
+    });
+
+    res.setHeader(
+      "Set-Cookie",
+      `pi_session=${encodeURIComponent(localSessionToken)}; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=604800`
+    );
+
+    return res.json({
+      sessionToken: localSessionToken,
+      user: verifiedUser
+    });
+  } catch (err) {
+    console.error("Erro interno /api/pi/auth:", err);
+    return res.status(500).json({ error: "Erro interno ao autenticar com Pi Network." });
+  }
+});
+
+app.get("/api/pi/me", (req, res) => {
+  const session = getAuthenticatedPiUser(req);
+  if (!session) {
+    return res.status(401).json({ authenticated: false });
+  }
+  return res.json({
+    authenticated: true,
+    user: { uid: session.uid, username: session.username }
+  });
+});
+
+app.post("/api/pi/logout", (req, res) => {
+  const session = getAuthenticatedPiUser(req);
+  if (session) {
+    piSessions.delete(session.token);
+  }
+  res.setHeader(
+    "Set-Cookie",
+    "pi_session=; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=0"
+  );
+  return res.json({ ok: true });
+});
 
 // === 1. ESTADO ONLINE, CHAT GLOBAL E AMIGOS ===
 const rooms = new Map();
@@ -142,7 +292,7 @@ app.get("/api/online/stats", (_req, res) => {
   res.json({
     onlineCount: io.engine.clientsCount,
     activeRooms: rooms.size,
-    databaseConnected: Boolean(pool)
+    databaseConnected
   });
 });
 
@@ -315,42 +465,49 @@ io.on("connection", (socket) => {
   });
 });
 
-// === 2. PAGAMENTOS PIX (PAGBANK / PAGSEGURO) ===
+// === 2. PAGAMENTOS PIX (PAGBANK / PAGSEGURO API) ===
 const PACKS = {
   pack_s: { coins: 200, amountCents: 490, title: "Punhado de Moedas (+200)" },
   pack_m: { coins: 600, amountCents: 990, title: "Bolsa de Moedas (+600)" },
   pack_l: { coins: 1500, amountCents: 1990, title: "Baú do Mestre (+1500)" }
 };
 
+function getExpirationISO(minutes = 30) {
+  return new Date(Date.now() + minutes * 60 * 1000).toISOString();
+}
+
 app.post("/api/pix/create", async (req, res) => {
   try {
-    const { packId, payerName, payerEmail, payerCpf } = req.body || {};
+    const { packId, customerName, customerEmail, customerTaxId } = req.body || {};
     const pack = PACKS[packId];
     if (!pack) return res.status(400).json({ error: "Pacote inválido." });
-    if (!PAGBANK_TOKEN) return res.status(500).json({ error: "Configure PAGBANK_TOKEN no Render." });
+    if (!PAGBANK_TOKEN) {
+      return res.status(500).json({ error: "Configure PAGBANK_TOKEN no servidor." });
+    }
 
-    const cleanCpf = String(payerCpf || "").replace(/\D/g, "");
-    if (cleanCpf.length !== 11 && cleanCpf.length !== 14) {
-      return res.status(400).json({ error: "Informe um CPF (11 dígitos) ou CNPJ (14 dígitos) válido." });
+    const name = String(customerName || "").trim();
+    const email = String(customerEmail || "").trim();
+    const taxId = String(customerTaxId || "").replace(/\D/g, "");
+    if (!name || !email || (taxId.length !== 11 && taxId.length !== 14)) {
+      return res.status(400).json({ error: "Informe nome, e-mail e CPF (11 dígitos) ou CNPJ (14 dígitos)." });
     }
 
     const orderId = crypto.randomUUID();
-    const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
-
     const payload = {
       reference_id: orderId,
-      customer: {
-        name: String(payerName || "Jogador Damas").trim().slice(0, 60),
-        email: String(payerEmail || "jogador@exemplo.com").trim(),
-        tax_id: cleanCpf
-      },
-      items: [{ reference_id: packId, name: pack.title, quantity: 1, unit_amount: pack.amountCents }],
-      charges: [
+      customer: { name, email, tax_id: taxId },
+      items: [
         {
-          reference_id: orderId,
-          description: `Damas Brasileiras - ${pack.title}`,
-          amount: { value: pack.amountCents, currency: "BRL" },
-          payment_method: { type: "PIX", pix: { expiration_date: expiresAt } }
+          reference_id: packId,
+          name: `Damas Brasileiras - ${pack.title}`,
+          quantity: 1,
+          unit_amount: pack.amountCents
+        }
+      ],
+      qr_codes: [
+        {
+          amount: { value: pack.amountCents },
+          expiration_date: getExpirationISO(30)
         }
       ],
       notification_urls: PUBLIC_BASE_URL ? [`${PUBLIC_BASE_URL}/api/pix/webhook`] : undefined
@@ -360,49 +517,45 @@ app.post("/api/pix/create", async (req, res) => {
       method: "POST",
       headers: {
         Authorization: `Bearer ${PAGBANK_TOKEN}`,
-        Accept: "application/json",
         "Content-Type": "application/json"
       },
       body: JSON.stringify(payload)
     });
-
-    const data = await pbRes.json();
+    const data = await pbRes.json().catch(() => ({}));
     if (!pbRes.ok) {
       console.error("Erro PagBank:", data);
       return res.status(502).json({
         error: "Falha ao gerar cobrança Pix no PagBank.",
-        detail: data.error_messages || data
+        detail: data?.error_messages?.[0]?.description || data?.message || ""
       });
     }
 
-    const charge = data.charges?.[0] || {};
-    const links = Array.isArray(charge.links) ? charge.links : [];
-    const qrPngLink = links.find((l) => l.rel === "QRCODE.PNG")?.href || "";
-    const qrBase64Link = links.find((l) => l.rel === "QRCODE.BASE64")?.href || "";
-    const qrCodeText = charge.qr_code?.text || "";
+    const qr = data.qr_codes?.[0] || {};
+    const pngLink = (qr.links || []).find((l) => l.rel === "QRCODE.PNG")?.href || "";
+    const base64Link = (qr.links || []).find((l) => l.rel === "QRCODE.BASE64")?.href || "";
 
     await dbSaveOrder({
       orderId,
-      pagbankOrderId: data.id || "",
+      pagbankOrderId: data.id || null,
       packId,
       coins: pack.coins,
-      status: charge.status || "WAITING"
+      amountCents: pack.amountCents,
+      status: "WAITING"
     });
 
     return res.json({
       orderId,
-      pagbankOrderId: data.id || "",
-      status: charge.status || "WAITING",
+      pagbankOrderId: data.id || null,
+      status: "WAITING",
       coins: pack.coins,
       amount: pack.amountCents / 100,
-      qrCode: qrCodeText,
-      qrPngUrl: qrPngLink,
-      qrBase64Url: qrBase64Link,
-      expirationDate: expiresAt
+      qrCode: qr.text || "",
+      qrCodeUrl: pngLink,
+      qrCodeBase64Url: base64Link
     });
   } catch (err) {
-    console.error("Erro ao criar Pix PagBank:", err);
-    return res.status(500).json({ error: "Erro interno ao criar cobrança Pix." });
+    console.error("Erro interno /api/pix/create:", err);
+    return res.status(500).json({ error: "Erro interno ao criar Pix." });
   }
 });
 
@@ -410,43 +563,42 @@ app.get("/api/pix/status/:orderId", async (req, res) => {
   try {
     const order = await dbGetOrder(req.params.orderId);
     if (!order) return res.status(404).json({ error: "Pedido não encontrado." });
+
+    let status = order.status;
+    if (status !== "PAID" && order.pagbankOrderId && PAGBANK_TOKEN) {
+      const checkRes = await fetch(`${PAGBANK_BASE_URL}/orders/${order.pagbankOrderId}`, {
+        headers: { Authorization: `Bearer ${PAGBANK_TOKEN}` }
+      });
+      if (checkRes.ok) {
+        const pbData = await checkRes.json();
+        const chargeStatus = pbData.charges?.[0]?.status;
+        if (chargeStatus && chargeStatus !== status) {
+          status = chargeStatus;
+          await dbUpdateOrderStatus(order.orderId, status);
+        }
+      }
+    }
+
     return res.json({
       orderId: order.orderId,
-      status: order.status,
-      approved: order.status === "PAID",
+      status,
+      approved: status === "PAID",
       coins: order.coins
     });
   } catch (err) {
-    console.error("Erro consultar status:", err);
-    return res.status(500).json({ error: "Erro ao consultar pedido." });
+    console.error("Erro /api/pix/status:", err);
+    return res.status(500).json({ error: "Erro ao consultar status do pedido." });
   }
 });
 
 app.post("/api/pix/webhook", async (req, res) => {
   try {
     const body = req.body || {};
-    const orderId = body.reference_id || body.charges?.[0]?.reference_id;
+    const orderId = body.reference_id;
     const chargeStatus = body.charges?.[0]?.status;
-
     if (orderId && chargeStatus) {
       await dbUpdateOrderStatus(orderId, chargeStatus);
-    } else if (body.id && PAGBANK_TOKEN) {
-      const checkRes = await fetch(`${PAGBANK_BASE_URL}/orders/${body.id}`, {
-        headers: {
-          Authorization: `Bearer ${PAGBANK_TOKEN}`,
-          Accept: "application/json"
-        }
-      });
-      if (checkRes.ok) {
-        const remote = await checkRes.json();
-        const ref = remote.reference_id;
-        const st = remote.charges?.[0]?.status;
-        if (ref && st) {
-          await dbUpdateOrderStatus(ref, st);
-        }
-      }
     }
-
     return res.sendStatus(200);
   } catch (err) {
     console.error("Erro webhook PagBank:", err);
@@ -454,10 +606,8 @@ app.post("/api/pix/webhook", async (req, res) => {
   }
 });
 
-initDatabase()
-  .catch((err) => console.error("Erro ao iniciar banco:", err))
-  .finally(() => {
-    server.listen(PORT, () => {
-      console.log(`Damas Brasileiras Online + PagBank (${PAGBANK_ENV}) na porta ${PORT}`);
-    });
+initDatabase().finally(() => {
+  server.listen(PORT, () => {
+    console.log(`Damas Brasileiras Online + PagBank Pix (${PAGBANK_ENV}) + Pi Auth na porta ${PORT}`);
   });
+});
