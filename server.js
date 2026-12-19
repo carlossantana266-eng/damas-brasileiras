@@ -40,7 +40,8 @@ app.use((_req, res, next) => {
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
       "connect-src 'self' https://socialchain.app",
-      "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com"
+          "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.pi.app"
+
     ].join("; ")
   );
   next();
