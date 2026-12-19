@@ -83,7 +83,8 @@ app.get(["/", "/index.html"], (_req, res) => {
             buyBtn.textContent = "π +Moedas";
             buyBtn.style.cssText = "border-color:rgba(168,85,247,0.6);background:rgba(126,34,206,0.28);color:#f3e8ff;font-weight:800;";
             buyBtn.onclick = function() {
-              var choice = prompt("Escolha o pacote com Pi:\n1 - +200 moedas (1 Pi)\n2 - +600 moedas (2.5 Pi)\n3 - +1500 moedas (5 Pi)", "1");
+              var choice = prompt("Escolha o pacote com Pi: 1 (+200 = 1 Pi) | 2 (+600 = 2.5 Pi) | 3 (+1500 = 5 Pi)", "1");
+
               var packs = {
                 "1": { id: "pi_s", amount: 1, coins: 200, memo: "Damas Brasileiras +200 moedas" },
                 "2": { id: "pi_m", amount: 2.5, coins: 600, memo: "Damas Brasileiras +600 moedas" },
