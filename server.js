@@ -333,6 +333,78 @@ app.get("/api/player/profile", async (req, res) => {
 });
 
 app.post("/api/player/profile", async (req, res) => {
+  // === PAGAMENTOS EM PI NETWORK (APPROVE & COMPLETE) ===
+const PI_API_KEY = process.env.PI_API_KEY || "";
+const PI_PACKS = {
+  pi_s: { coins: 200, amount: 1, title: "Punhado (+200 moedas)" },
+  pi_m: { coins: 600, amount: 2.5, title: "Bolsa (+600 moedas)" },
+  pi_l: { coins: 1500, amount: 5, title: "Baú do Mestre (+1500 moedas)" }
+};
+
+app.post("/api/pi/payments/approve", async (req, res) => {
+  try {
+    const paymentId = String(req.body?.paymentId || "").trim();
+    if (!paymentId) return res.status(400).json({ error: "paymentId obrigatório." });
+    if (!PI_API_KEY) return res.status(500).json({ error: "PI_API_KEY não configurada." });
+
+    const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/approve`, {
+      method: "POST",
+      headers: { Authorization: `Key ${PI_API_KEY}` }
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error("Erro approve Pi:", r.status, data);
+      return res.status(502).json({ error: "Falha ao aprovar pagamento Pi." });
+    }
+    return res.json({ ok: true, paymentId });
+  } catch (err) {
+    console.error("Erro /api/pi/payments/approve:", err);
+    return res.status(500).json({ error: "Erro interno ao aprovar pagamento." });
+  }
+});
+
+app.post("/api/pi/payments/complete", async (req, res) => {
+  try {
+    const session = getAuthenticatedPiUser(req);
+    const paymentId = String(req.body?.paymentId || "").trim();
+    const txid = String(req.body?.txid || "").trim();
+    const pack = PI_PACKS[req.body?.packId];
+    if (!paymentId || !txid) return res.status(400).json({ error: "paymentId e txid obrigatórios." });
+    if (!PI_API_KEY) return res.status(500).json({ error: "PI_API_KEY não configurada." });
+
+    const r = await fetch(`https://api.minepi.com/v2/payments/${encodeURIComponent(paymentId)}/complete`, {
+      method: "POST",
+      headers: {
+        Authorization: `Key ${PI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ txid })
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      console.error("Erro complete Pi:", r.status, data);
+      return res.status(502).json({ error: "Falha ao concluir pagamento Pi." });
+    }
+
+    const coins = pack ? pack.coins : 0;
+    if (coins > 0 && session && databaseConnected && dbPool) {
+      await dbPool.query(
+        `INSERT INTO player_profiles (pi_uid, pi_username, coins, rank_pts, updated_at)
+         VALUES ($1, $2, 100 + $3, 0, NOW())
+         ON CONFLICT (pi_uid) DO UPDATE SET
+           coins = player_profiles.coins + $3,
+           pi_username = EXCLUDED.pi_username,
+           updated_at = NOW()`,
+        [session.uid, session.username, coins]
+      );
+    }
+    return res.json({ ok: true, coins });
+  } catch (err) {
+    console.error("Erro /api/pi/payments/complete:", err);
+    return res.status(500).json({ error: "Erro interno ao concluir pagamento." });
+  }
+});
+
   const session = getAuthenticatedPiUser(req);
   if (!session) return res.status(401).json({ error: "Faça login com Pi primeiro." });
   const coins = Math.max(0, Math.min(10000000, Math.floor(Number(req.body?.coins) || 0)));
