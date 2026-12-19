@@ -118,6 +118,14 @@ async function initDatabase() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+            CREATE TABLE IF NOT EXISTS player_profiles (
+        pi_uid TEXT PRIMARY KEY,
+        pi_username TEXT NOT NULL,
+        coins INTEGER NOT NULL DEFAULT 100,
+        rank_pts INTEGER NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+
     `);
     databaseConnected = true;
     console.log("Banco PostgreSQL conectado e tabela pix_orders pronta.");
@@ -292,6 +300,64 @@ app.post("/api/pi/logout", (req, res) => {
   );
   return res.json({ ok: true });
 });
+// === PERFIL DO JOGADOR (MOEDAS E RANK POR CONTA PI) ===
+app.get("/api/player/profile", async (req, res) => {
+  const session = getAuthenticatedPiUser(req);
+  if (!session) return res.status(401).json({ error: "Faça login com Pi primeiro." });
+  if (!databaseConnected || !dbPool) {
+    return res.json({ uid: session.uid, username: session.username, coins: 100, rankPts: 0, persisted: false });
+  }
+  try {
+    await dbPool.query(
+      `INSERT INTO player_profiles (pi_uid, pi_username)
+       VALUES ($1, $2)
+       ON CONFLICT (pi_uid) DO UPDATE SET pi_username = EXCLUDED.pi_username`,
+      [session.uid, session.username]
+    );
+    const r = await dbPool.query(
+      `SELECT coins, rank_pts FROM player_profiles WHERE pi_uid = $1`,
+      [session.uid]
+    );
+    const row = r.rows[0] || { coins: 100, rank_pts: 0 };
+    return res.json({
+      uid: session.uid,
+      username: session.username,
+      coins: Number(row.coins) || 0,
+      rankPts: Number(row.rank_pts) || 0,
+      persisted: true
+    });
+  } catch (err) {
+    console.error("Erro GET /api/player/profile:", err.message);
+    return res.status(500).json({ error: "Erro ao carregar perfil." });
+  }
+});
+
+app.post("/api/player/profile", async (req, res) => {
+  const session = getAuthenticatedPiUser(req);
+  if (!session) return res.status(401).json({ error: "Faça login com Pi primeiro." });
+  const coins = Math.max(0, Math.min(10000000, Math.floor(Number(req.body?.coins) || 0)));
+  const rankPts = Math.max(0, Math.min(1000000, Math.floor(Number(req.body?.rankPts) || 0)));
+  if (!databaseConnected || !dbPool) {
+    return res.json({ ok: true, coins, rankPts, persisted: false });
+  }
+  try {
+    await dbPool.query(
+      `INSERT INTO player_profiles (pi_uid, pi_username, coins, rank_pts, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (pi_uid) DO UPDATE SET
+         pi_username = EXCLUDED.pi_username,
+         coins = EXCLUDED.coins,
+         rank_pts = EXCLUDED.rank_pts,
+         updated_at = NOW()`,
+      [session.uid, session.username, coins, rankPts]
+    );
+    return res.json({ ok: true, coins, rankPts, persisted: true });
+  } catch (err) {
+    console.error("Erro POST /api/player/profile:", err.message);
+    return res.status(500).json({ error: "Erro ao salvar perfil." });
+  }
+});
+
 
 // === 1. ESTADO ONLINE, CHAT GLOBAL E AMIGOS ===
 const rooms = new Map();
