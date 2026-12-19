@@ -49,6 +49,45 @@ app.use((_req, res, next) => {
 
 app.use(express.json());
 // Servir arquivos estáticos da raiz (inclui index.html e pi-app-validation.txt sem rota catch-all)
+const fs = require("fs");
+app.get(["/", "/index.html"], (_req, res) => {
+  let html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  const patch = `<script>
+  (function(){
+    window.addEventListener("DOMContentLoaded", function(){
+      var oldBtn = document.getElementById("piAuthBtn");
+      if (!oldBtn) return;
+      var btn = oldBtn.cloneNode(true);
+      oldBtn.parentNode.replaceChild(btn, oldBtn);
+      btn.addEventListener("click", async function(){
+        if (!window.Pi) { alert("window.Pi não carregou!"); return; }
+        try {
+          btn.textContent = "π ...";
+          await window.Pi.init({ version: "2.0" });
+          var r = await window.Pi.authenticate(["username"], function(){});
+          if (!r || !r.accessToken) { alert("Sem accessToken do Pi."); btn.textContent = "π Entrar"; return; }
+          var resp = await fetch("/api/pi/auth", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "include",
+            body: JSON.stringify({ accessToken: r.accessToken })
+          });
+          var d = await resp.json().catch(function(){ return {}; });
+          if (!resp.ok || !d.user) { alert("Servidor recusou (" + resp.status + "): " + (d.error || "")); btn.textContent = "π Entrar"; return; }
+          btn.textContent = "π @" + d.user.username;
+        } catch (err) {
+          alert("Erro Pi: " + (err && err.message ? err.message : String(err)));
+          btn.textContent = "π Entrar";
+        }
+      });
+    });
+  })();
+  </script>`;
+  html = html.replace("</body>", patch + "\n</body>");
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.send(html);
+});
+
 app.use(express.static(path.join(__dirname)));
 
 // === BANCO DE DADOS POSTGRESQL (com fallback automático em memória) ===
