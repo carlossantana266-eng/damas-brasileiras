@@ -1,7 +1,7 @@
 {
   "name": "damas-brasileiras-online",
-  "version": "2.2.0",
-  "description": "Damas Brasileiras Online com Socket.IO, Chat Global, Amigos, Pix PagBank e PostgreSQL.",
+  "version": "2.3.0",
+  "description": "Damas Brasileiras Online com Socket.IO, Chat Global, Amigos, Pix PagBank, PostgreSQL e Pi Network Auth.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
