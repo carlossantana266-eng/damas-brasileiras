@@ -2,6 +2,7 @@ require("dotenv").config();
 const express = require("express");
 const http = require("http");
 const path = require("path");
+const fs = require("fs");
 const crypto = require("crypto");
 const { Server } = require("socket.io");
 const { Pool } = require("pg");
@@ -23,14 +24,14 @@ const PAGBANK_BASE_URL =
     ? "https://api.pagseguro.com"
     : "https://sandbox.api.pagseguro.com";
 
-// Pi Network App Studio Auth (server-side exchange only)
+// Pi Network
+const PI_API_KEY = process.env.PI_API_KEY || "";
 const PI_APPSTUDIO_LOGIN_URL =
   "https://backend.appstudio-u7cm9zhmha0ruwv8.piappengine.com/pi/auth/v1/login";
 
 // === CSP E SEGURANÇA PARA PI NETWORK / PINET ===
 app.disable("x-powered-by");
 app.use((_req, res, next) => {
-  // Não definir X-Frame-Options para permitir embed no PiNet iframe
   res.removeHeader("X-Frame-Options");
   res.setHeader(
     "Content-Security-Policy",
@@ -39,33 +40,89 @@ app.use((_req, res, next) => {
       "script-src 'self' 'unsafe-inline' https://sdk.minepi.com",
       "style-src 'self' 'unsafe-inline'",
       "img-src 'self' data: blob: https:",
-      "connect-src 'self' https://socialchain.app",
-          "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.pi.app"
-
+      "connect-src 'self' https://socialchain.app https://api.minepi.com",
+      "frame-ancestors 'self' https://*.pinet.com https://*.minepi.com https://*.piappengine.com https://*.pi.app"
     ].join("; ")
   );
   next();
 });
 
 app.use(express.json());
-// Servir arquivos estáticos da raiz (inclui index.html e pi-app-validation.txt sem rota catch-all)
-const fs = require("fs");
+
+// === INJEÇÃO LIMPA DO LOGIN E PAGAMENTO PI NO INDEX.HTML ===
 app.get(["/", "/index.html"], (_req, res) => {
   let html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
   const patch = `<script>
   (function(){
+    function syncPiBuyButton(btn) {
+      if (document.getElementById("piBuyBtn")) return;
+      var buyBtn = document.createElement("button");
+      buyBtn.id = "piBuyBtn";
+      buyBtn.type = "button";
+      buyBtn.className = "icon-btn";
+      buyBtn.textContent = "π +Moedas";
+      buyBtn.style.cssText = "border-color:rgba(168,85,247,0.6);background:rgba(126,34,206,0.28);color:#f3e8ff;font-weight:800;";
+      buyBtn.onclick = function() {
+        var choice = prompt("Escolha o pacote com Pi: 1 (+200 = 1 Pi) | 2 (+600 = 2.5 Pi) | 3 (+1500 = 5 Pi)", "1");
+        var packs = {
+          "1": { id: "pi_s", amount: 1, coins: 200, memo: "Damas Brasileiras +200 moedas" },
+          "2": { id: "pi_m", amount: 2.5, coins: 600, memo: "Damas Brasileiras +600 moedas" },
+          "3": { id: "pi_l", amount: 5, coins: 1500, memo: "Damas Brasileiras +1500 moedas" }
+        };
+        var p = packs[choice];
+        if (!p) return;
+        window.Pi.createPayment(
+          { amount: p.amount, memo: p.memo, metadata: { packId: p.id, coins: p.coins } },
+          {
+            onReadyForServerApproval: function(paymentId) {
+              fetch("/api/pi/payments/approve", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ paymentId: paymentId })
+              });
+            },
+            onReadyForServerCompletion: function(paymentId, txid) {
+              fetch("/api/pi/payments/complete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                credentials: "include",
+                body: JSON.stringify({ paymentId: paymentId, txid: txid, packId: p.id })
+              }).then(function(rr){ return rr.json(); }).then(function(dd){
+                if (dd && dd.ok) {
+                  var cv = document.getElementById("coinVal");
+                  if (cv) cv.textContent = String((Number(cv.textContent) || 0) + p.coins);
+                  alert("Pagamento aprovado! +" + p.coins + " moedas adicionadas!");
+                } else {
+                  alert("Erro ao concluir pagamento: " + ((dd && dd.error) || "tente novamente"));
+                }
+              });
+            },
+            onCancel: function() {},
+            onError: function(err) {
+              alert("Erro Pi: " + (err && err.message ? err.message : String(err)));
+            }
+          }
+        );
+      };
+      btn.parentNode.insertBefore(buyBtn, btn.nextSibling);
+    }
+
     window.addEventListener("DOMContentLoaded", function(){
       var oldBtn = document.getElementById("piAuthBtn");
       if (!oldBtn) return;
       var btn = oldBtn.cloneNode(true);
       oldBtn.parentNode.replaceChild(btn, oldBtn);
       btn.addEventListener("click", async function(){
-        if (!window.Pi) { alert("window.Pi não carregou!"); return; }
+        if (!window.Pi) { alert("window.Pi não carregou! Abra o jogo no Pi Browser."); return; }
         try {
           btn.textContent = "π ...";
           await window.Pi.init({ version: "2.0" });
-          var r = await window.Pi.authenticate(["username", "payments"]:, function(){});
-          if (!r || !r.accessToken) { alert("Sem accessToken do Pi."); btn.textContent = "π Entrar"; return; }
+          var r = await window.Pi.authenticate(["username", "payments"], function(){});
+          if (!r || !r.accessToken) {
+            alert("Sem accessToken do Pi.");
+            btn.textContent = "π Entrar";
+            return;
+          }
           var resp = await fetch("/api/pi/auth", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -73,57 +130,13 @@ app.get(["/", "/index.html"], (_req, res) => {
             body: JSON.stringify({ accessToken: r.accessToken })
           });
           var d = await resp.json().catch(function(){ return {}; });
-          if (!resp.ok || !d.user) { alert("Servidor recusou (" + resp.status + "): " + (d.error || "")); btn.textContent = "π Entrar"; return; }
-          btn.textContent = "π @" + d.user.username;
-                    if (!document.getElementById("piBuyBtn")) {
-            var buyBtn = document.createElement("button");
-            buyBtn.id = "piBuyBtn";
-            buyBtn.type = "button";
-            buyBtn.className = "icon-btn";
-            buyBtn.textContent = "π +Moedas";
-            buyBtn.style.cssText = "border-color:rgba(168,85,247,0.6);background:rgba(126,34,206,0.28);color:#f3e8ff;font-weight:800;";
-            buyBtn.onclick = function() {
-              var choice = prompt("Escolha o pacote com Pi: 1 (+200 = 1 Pi) | 2 (+600 = 2.5 Pi) | 3 (+1500 = 5 Pi)", "1");
-
-              var packs = {
-                "1": { id: "pi_s", amount: 1, coins: 200, memo: "Damas Brasileiras +200 moedas" },
-                "2": { id: "pi_m", amount: 2.5, coins: 600, memo: "Damas Brasileiras +600 moedas" },
-                "3": { id: "pi_l", amount: 5, coins: 1500, memo: "Damas Brasileiras +1500 moedas" }
-              };
-              var p = packs[choice];
-              if (!p) return;
-              window.Pi.createPayment(
-                { amount: p.amount, memo: p.memo, metadata: { packId: p.id, coins: p.coins } },
-                {
-                  onReadyForServerApproval: function(paymentId) {
-                    fetch("/api/pi/payments/approve", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ paymentId: paymentId })
-                    });
-                  },
-                  onReadyForServerCompletion: function(paymentId, txid) {
-                    fetch("/api/pi/payments/complete", {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      credentials: "include",
-                      body: JSON.stringify({ paymentId: paymentId, txid: txid, packId: p.id })
-                    }).then(function(rr){ return rr.json(); }).then(function(dd){
-                      if (dd && dd.ok) {
-                        var cv = document.getElementById("coinVal");
-                        if (cv) cv.textContent = String((Number(cv.textContent) || 0) + p.coins);
-                        alert("Pagamento aprovado! +" + p.coins + " moedas adicionadas!");
-                      }
-                    });
-                  },
-                  onCancel: function() {},
-                  onError: function(err) { alert("Erro Pi: " + (err && err.message ? err.message : err)); }
-                }
-              );
-            };
-            btn.parentNode.insertBefore(buyBtn, btn.nextSibling);
+          if (!resp.ok || !d.user || !d.user.username) {
+            alert("Servidor recusou (" + resp.status + "): " + (d.error || ""));
+            btn.textContent = "π Entrar";
+            return;
           }
-
+          btn.textContent = "π @" + d.user.username;
+          syncPiBuyButton(btn);
         } catch (err) {
           alert("Erro Pi: " + (err && err.message ? err.message : String(err)));
           btn.textContent = "π Entrar";
@@ -137,6 +150,7 @@ app.get(["/", "/index.html"], (_req, res) => {
   res.send(html);
 });
 
+// Arquivos estáticos da raiz (inclui pi-app-validation.txt sem catch-all)
 app.use(express.static(path.join(__dirname)));
 
 // === BANCO DE DADOS POSTGRESQL (com fallback automático em memória) ===
@@ -167,17 +181,16 @@ async function initDatabase() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-            CREATE TABLE IF NOT EXISTS player_profiles (
+      CREATE TABLE IF NOT EXISTS player_profiles (
         pi_uid TEXT PRIMARY KEY,
         pi_username TEXT NOT NULL,
         coins INTEGER NOT NULL DEFAULT 100,
         rank_pts INTEGER NOT NULL DEFAULT 0,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
-
     `);
     databaseConnected = true;
-    console.log("Banco PostgreSQL conectado e tabela pix_orders pronta.");
+    console.log("Banco PostgreSQL conectado e tabelas prontas.");
   } catch (err) {
     console.error("Erro ao conectar ao PostgreSQL (usando fallback em memória):", err.message);
     databaseConnected = false;
@@ -246,7 +259,7 @@ async function dbUpdateOrderStatus(orderId, status) {
 }
 
 // === AUTENTICAÇÃO PI NETWORK (SERVER-SIDE EXCHANGE) ===
-const piSessions = new Map(); // sessionToken -> { uid, username, appStudioSessionToken, createdAt }
+const piSessions = new Map();
 
 function parseCookies(cookieHeader) {
   const out = {};
@@ -276,12 +289,9 @@ function getAuthenticatedPiUser(req) {
   return null;
 }
 
-// STEP 2 & 3: Troca o accessToken com o App Studio no servidor.
-// Ignora qualquer uid ou username enviado pelo navegador.
 app.post("/api/pi/auth", async (req, res) => {
   try {
-        console.log("Recebido /api/pi/auth");
-
+    console.log("Recebido /api/pi/auth");
     const accessToken = typeof req.body?.accessToken === "string" ? req.body.accessToken.trim() : "";
     if (!accessToken) {
       return res.status(400).json({ error: "accessToken é obrigatório." });
@@ -299,7 +309,6 @@ app.post("/api/pi/auth", async (req, res) => {
       return res.status(401).json({ error: "Falha ao validar token do Pi Network." });
     }
 
-    // Somente a identidade retornada pelo App Studio é confiável
     const verifiedUser = {
       uid: String(data.user.uid),
       username: String(data.user.username)
@@ -329,9 +338,7 @@ app.post("/api/pi/auth", async (req, res) => {
 
 app.get("/api/pi/me", (req, res) => {
   const session = getAuthenticatedPiUser(req);
-  if (!session) {
-    return res.status(401).json({ authenticated: false });
-  }
+  if (!session) return res.status(401).json({ authenticated: false });
   return res.json({
     authenticated: true,
     user: { uid: session.uid, username: session.username }
@@ -340,15 +347,14 @@ app.get("/api/pi/me", (req, res) => {
 
 app.post("/api/pi/logout", (req, res) => {
   const session = getAuthenticatedPiUser(req);
-  if (session) {
-    piSessions.delete(session.token);
-  }
+  if (session) piSessions.delete(session.token);
   res.setHeader(
     "Set-Cookie",
     "pi_session=; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=0"
   );
   return res.json({ ok: true });
 });
+
 // === PERFIL DO JOGADOR (MOEDAS E RANK POR CONTA PI) ===
 app.get("/api/player/profile", async (req, res) => {
   const session = getAuthenticatedPiUser(req);
@@ -382,8 +388,32 @@ app.get("/api/player/profile", async (req, res) => {
 });
 
 app.post("/api/player/profile", async (req, res) => {
-  // === PAGAMENTOS EM PI NETWORK (APPROVE & COMPLETE) ===
-const PI_API_KEY = process.env.PI_API_KEY || "";
+  const session = getAuthenticatedPiUser(req);
+  if (!session) return res.status(401).json({ error: "Faça login com Pi primeiro." });
+  const coins = Math.max(0, Math.min(10000000, Math.floor(Number(req.body?.coins) || 0)));
+  const rankPts = Math.max(0, Math.min(1000000, Math.floor(Number(req.body?.rankPts) || 0)));
+  if (!databaseConnected || !dbPool) {
+    return res.json({ ok: true, coins, rankPts, persisted: false });
+  }
+  try {
+    await dbPool.query(
+      `INSERT INTO player_profiles (pi_uid, pi_username, coins, rank_pts, updated_at)
+       VALUES ($1, $2, $3, $4, NOW())
+       ON CONFLICT (pi_uid) DO UPDATE SET
+         pi_username = EXCLUDED.pi_username,
+         coins = EXCLUDED.coins,
+         rank_pts = EXCLUDED.rank_pts,
+         updated_at = NOW()`,
+      [session.uid, session.username, coins, rankPts]
+    );
+    return res.json({ ok: true, coins, rankPts, persisted: true });
+  } catch (err) {
+    console.error("Erro POST /api/player/profile:", err.message);
+    return res.status(500).json({ error: "Erro ao salvar perfil." });
+  }
+});
+
+// === PAGAMENTOS EM PI NETWORK (APPROVE & COMPLETE) ===
 const PI_PACKS = {
   pi_s: { coins: 200, amount: 1, title: "Punhado (+200 moedas)" },
   pi_m: { coins: 600, amount: 2.5, title: "Bolsa (+600 moedas)" },
@@ -453,32 +483,6 @@ app.post("/api/pi/payments/complete", async (req, res) => {
     return res.status(500).json({ error: "Erro interno ao concluir pagamento." });
   }
 });
-
-  const session = getAuthenticatedPiUser(req);
-  if (!session) return res.status(401).json({ error: "Faça login com Pi primeiro." });
-  const coins = Math.max(0, Math.min(10000000, Math.floor(Number(req.body?.coins) || 0)));
-  const rankPts = Math.max(0, Math.min(1000000, Math.floor(Number(req.body?.rankPts) || 0)));
-  if (!databaseConnected || !dbPool) {
-    return res.json({ ok: true, coins, rankPts, persisted: false });
-  }
-  try {
-    await dbPool.query(
-      `INSERT INTO player_profiles (pi_uid, pi_username, coins, rank_pts, updated_at)
-       VALUES ($1, $2, $3, $4, NOW())
-       ON CONFLICT (pi_uid) DO UPDATE SET
-         pi_username = EXCLUDED.pi_username,
-         coins = EXCLUDED.coins,
-         rank_pts = EXCLUDED.rank_pts,
-         updated_at = NOW()`,
-      [session.uid, session.username, coins, rankPts]
-    );
-    return res.json({ ok: true, coins, rankPts, persisted: true });
-  } catch (err) {
-    console.error("Erro POST /api/player/profile:", err.message);
-    return res.status(500).json({ error: "Erro ao salvar perfil." });
-  }
-});
-
 
 // === 1. ESTADO ONLINE, CHAT GLOBAL E AMIGOS ===
 const rooms = new Map();
@@ -837,6 +841,6 @@ app.post("/api/pix/webhook", async (req, res) => {
 
 initDatabase().finally(() => {
   server.listen(PORT, () => {
-    console.log(`Damas Brasileiras Online + PagBank Pix (${PAGBANK_ENV}) + Pi Auth na porta ${PORT}`);
+    console.log(`Damas Brasileiras Online + PagBank Pix (${PAGBANK_ENV}) + Pi Auth/Payments na porta ${PORT}`);
   });
 });
